@@ -1,0 +1,118 @@
+"""설정: 공고 넣기에 쓸 AI를 고른다.
+
+- claude-code : 이 컴퓨터의 Claude Code 로그인으로 직무분석·지원전략까지 만든다(구독 사용량, 몇 분).
+- api         : OpenAI 호환 API로 공고에서 마감·회사·직무만 뽑는다(몇 초, 거의 무료).
+  아래 PRESETS 중 하나를 고르거나 '직접 입력'으로 주소와 모델을 넣는다.
+키는 `<data-dir>/settings.json`(권한 600)에 업체별로 저장하고 화면에는 끝 4자리만 돌려준다.
+모델 이름은 업체가 바꿀 수 있어서 기본값은 참고용이다. 안 맞으면 설정에서 고치면 된다.
+"""
+import json
+import os
+import shutil
+
+import shlex
+from pathlib import Path
+
+import edit
+import parse
+
+# json: True 면 response_format=json_object 를 보낸다(지원하지 않는 곳은 프롬프트로만 JSON 을 요구한다).
+PRESETS = {
+    "deepseek": {"label": "DeepSeek", "base_url": "https://api.deepseek.com", "model": "deepseek-chat", "json": True, "env": "DEEPSEEK_API_KEY", "note": "저렴하고 빠름", "price": [0.28, 0.42]},
+    "openai": {"label": "OpenAI", "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini", "json": True, "env": "OPENAI_API_KEY", "note": "GPT 계열"},
+    "anthropic": {"label": "Anthropic (Claude API)", "base_url": "https://api.anthropic.com/v1", "model": "claude-haiku-5-5", "json": False, "env": "ANTHROPIC_API_KEY", "note": "Claude 모델을 API 키로"},
+    "gemini": {"label": "Google Gemini", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "gemini-2.0-flash", "json": True, "env": "GEMINI_API_KEY", "note": "무료 구간 있음"},
+    "groq": {"label": "Groq", "base_url": "https://api.groq.com/openai/v1", "model": "llama-3.3-70b-versatile", "json": True, "env": "GROQ_API_KEY", "note": "아주 빠름"},
+    "openrouter": {"label": "OpenRouter", "base_url": "https://openrouter.ai/api/v1", "model": "deepseek/deepseek-chat", "json": False, "env": "OPENROUTER_API_KEY", "note": "여러 업체 모델을 한 키로"},
+    "mistral": {"label": "Mistral", "base_url": "https://api.mistral.ai/v1", "model": "mistral-small-latest", "json": True, "env": "MISTRAL_API_KEY", "note": ""},
+    "xai": {"label": "xAI (Grok)", "base_url": "https://api.x.ai/v1", "model": "grok-3-mini", "json": True, "env": "XAI_API_KEY", "note": ""},
+    "qwen": {"label": "Alibaba Qwen", "base_url": "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "model": "qwen-plus", "json": True, "env": "DASHSCOPE_API_KEY", "note": ""},
+    "moonshot": {"label": "Moonshot (Kimi)", "base_url": "https://api.moonshot.ai/v1", "model": "kimi-k2-0905-preview", "json": False, "env": "MOONSHOT_API_KEY", "note": ""},
+    "zhipu": {"label": "Zhipu (GLM)", "base_url": "https://open.bigmodel.cn/api/paas/v4", "model": "glm-4-flash", "json": False, "env": "ZHIPUAI_API_KEY", "note": "무료 모델 있음"},
+    "ollama": {"label": "Ollama (내 컴퓨터)", "base_url": "http://localhost:11434/v1", "model": "llama3.2", "json": False, "env": "", "note": "키 필요 없음, 완전 로컬", "nokey": True},
+    "custom": {"label": "직접 입력 (OpenAI 호환)", "base_url": "", "model": "", "json": False, "env": "", "note": "주소와 모델을 직접"},
+}
+DEFAULT_PRESET = "deepseek"
+
+
+class SettingsError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+def _file():
+    return edit.DATA_DIR / "settings.json"
+
+
+def load() -> dict:
+    try:
+        d = json.loads(_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    old = d.get("api") or {}
+    preset = old.get("preset") if old.get("preset") in PRESETS else DEFAULT_PRESET
+    p = PRESETS[preset]
+    keys = dict(old.get("keys") or {})
+    if old.get("key") and preset not in keys:  # 예전 형식(키 하나)을 옮긴다
+        keys[preset] = old["key"]
+    api = {"preset": preset, "base_url": old.get("base_url") or p["base_url"], "model": old.get("model") or p["model"], "keys": keys}
+    return {"provider": d.get("provider") or "api", "autoDeep": bool(d.get("autoDeep")), "api": api}
+
+
+def key_for(s: dict) -> str:
+    a = s["api"]
+    p = PRESETS[a["preset"]]
+    return (a["keys"].get(a["preset"]) or (os.environ.get(p["env"], "") if p["env"] else "")).strip()
+
+
+def public() -> dict:
+    s = load()
+    tails = {}
+    for pid, p in PRESETS.items():
+        k = s["api"]["keys"].get(pid) or (os.environ.get(p["env"], "") if p["env"] else "")
+        tails[pid] = {"hasKey": bool(k) or bool(p.get("nokey")), "tail": k[-4:] if k else "", "fromEnv": not s["api"]["keys"].get(pid) and bool(k)}
+    presets = {pid: {k: v for k, v in p.items() if k not in ("env", "price")} for pid, p in PRESETS.items()}
+    return {"provider": s["provider"], "autoDeep": s["autoDeep"], "claudeCode": bool(shutil.which("claude")),
+            "mcp": mcp_command(), "presets": presets, "keys": tails, "api": {"preset": s["api"]["preset"], "base_url": s["api"]["base_url"], "model": s["api"]["model"]}}
+
+
+def mcp_command() -> str:
+    here = Path(__file__).resolve().parent
+    parts = ["claude", "mcp", "add", "job-folio", "--", "python3", str(here / "mcp_server.py"),
+             "--md", str(parse.DASHBOARD), "--root", str(parse.ROOT), "--data-dir", str(edit.DATA_DIR)]
+    return " ".join(shlex.quote(x) for x in parts)
+
+
+def _valid_url(u: str) -> bool:
+    return u.startswith("https://") or u.startswith(("http://localhost", "http://127.0.0.1"))
+
+
+def save(body: dict) -> dict:
+    s = load()
+    prov = str(body.get("provider", s["provider"]))
+    if prov not in ("claude-code", "api", "none"):
+        raise SettingsError(400, "알 수 없는 연결 방식이에요")
+    s["provider"] = prov
+    if "autoDeep" in body:
+        s["autoDeep"] = bool(body["autoDeep"])
+    a = body.get("api") or {}
+    if a:
+        preset = str(a.get("preset", s["api"]["preset"]))
+        if preset not in PRESETS:
+            raise SettingsError(400, "알 수 없는 API 종류예요")
+        s["api"]["preset"] = preset
+        base = str(a.get("base_url") or PRESETS[preset]["base_url"]).strip().rstrip("/")
+        if not _valid_url(base):
+            raise SettingsError(400, "주소는 https:// 로 시작해야 해요(내 컴퓨터의 localhost 는 http 도 돼요)")
+        s["api"]["base_url"] = base
+        s["api"]["model"] = str(a.get("model") or PRESETS[preset]["model"]).strip()
+        if a.get("key"):  # 비워 두면 기존 키를 그대로 둔다
+            s["api"]["keys"][preset] = str(a["key"]).strip()
+        if a.get("clearKey"):
+            s["api"]["keys"].pop(preset, None)
+    edit.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    f = _file()
+    f.write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
+    os.chmod(f, 0o600)
+    return public()

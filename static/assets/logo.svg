@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="job-dashboard">
+  <rect width="64" height="64" rx="16" fill="#4150B8"/>
+  <rect x="14" y="18" width="36" height="32" rx="6" fill="#fff"/>
+  <rect x="14" y="18" width="36" height="9" rx="4" fill="#9DCFEE"/>
+  <rect x="22" y="12" width="4" height="10" rx="2" fill="#fff"/>
+  <rect x="38" y="12" width="4" height="10" rx="2" fill="#fff"/>
+  <path d="M23 39l6 6 12-13" fill="none" stroke="#4150B8" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,13 @@
+.env
+.data/
+__pycache__/
+# 공개 저장소에서 뺄 것 (개인 캐릭터 이미지, 옛 화면 캡처, 옛 소개 문서)
+static/assets/logo.png
+demo/static_classic/
+demo/.data/
+docs/images/0*.png
+docs/images/palette/
+docs/images/v2/
+docs/images/v3/05_가이드.png
+docs/소개.md
+docs/소개_팔레트.md

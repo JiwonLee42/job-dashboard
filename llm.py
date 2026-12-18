@@ -1,0 +1,153 @@
+"""DeepSeek 연결. OpenAI 호환 API 라서 표준 라이브러리(urllib)만으로 부른다.
+
+키는 코드나 화면에 두지 않는다. 아래 둘 중 하나에 직접 넣는다(먼저 찾은 것을 쓴다).
+  1) 환경변수 DEEPSEEK_API_KEY
+  2) 이 폴더의 `.env` 파일 한 줄:  DEEPSEEK_API_KEY=sk-...   (.gitignore 에 들어 있다)
+모델은 DEEPSEEK_MODEL(기본 deepseek-chat). 공고 한 건은 입력 몇천 토큰이라 비용은 거의 들지 않는다.
+공고 본문 외에 내 정보(이력서·자소서 등)는 보내지 않는다.
+"""
+import json
+import os
+import re
+import urllib.error
+import urllib.request
+from datetime import date, datetime
+from pathlib import Path
+
+import edit
+import settings
+
+HERE = Path(__file__).resolve().parent
+# 가격은 바뀔 수 있어 화면에는 '대략'으로만 쓴다. 100만 토큰당 달러(캐시 미적중 기준 근사치).
+PRICE_IN, PRICE_OUT = 0.28, 0.42
+
+
+class LLMError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
+
+
+def _preset() -> dict:
+    return settings.PRESETS[settings.load()["api"]["preset"]]
+
+
+def _key() -> str:
+    s = settings.load()
+    k = settings.key_for(s)
+    if k:
+        return k
+    if _preset().get("nokey"):
+        return "none"  # Ollama 같은 내 컴퓨터 서버는 키가 필요 없다
+    env = HERE / ".env"
+    if env.is_file():
+        for line in env.read_text(encoding="utf-8").splitlines():
+            m = re.match(r"\s*DEEPSEEK_API_KEY\s*=\s*(.+?)\s*$", line)
+            if m:
+                return m.group(1).strip("'\"")
+    return ""
+
+
+def model() -> str:
+    return settings.load()["api"]["model"]
+
+
+def base_url() -> str:
+    return settings.load()["api"]["base_url"].rstrip("/")
+
+
+def configured() -> bool:
+    return bool(_key())
+
+
+def status() -> dict:
+    u = usage()
+    label = settings.PRESETS.get(settings.load()["api"]["preset"], {}).get("label", "API")
+    return {"connected": configured(), "name": f"{label} ({model()})", "preset": settings.load()["api"]["preset"],
+            "detail": "" if configured() else "API 키가 없어요. 설정(톱니바퀴)에서 키를 넣어 주세요.",
+            "usage": u}
+
+
+def _usage_file() -> Path:
+    return edit.DATA_DIR / "llm-usage.json"
+
+
+def usage() -> dict:
+    month = datetime.now().strftime("%Y-%m")
+    try:
+        d = json.loads(_usage_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    m = d.get(month, {"calls": 0, "in": 0, "out": 0})
+    price = _preset().get("price")  # 가격을 아는 업체만 달러로 보여 주고, 나머지는 토큰 수만 보여 준다
+    return {"month": month, "calls": m["calls"], "tokens": m["in"] + m["out"],
+            "usd": round(m["in"] / 1e6 * price[0] + m["out"] / 1e6 * price[1], 4) if price else None}
+
+
+def _count(tin: int, tout: int):
+    month = datetime.now().strftime("%Y-%m")
+    try:
+        d = json.loads(_usage_file().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        d = {}
+    m = d.setdefault(month, {"calls": 0, "in": 0, "out": 0})
+    m["calls"] += 1
+    m["in"] += tin
+    m["out"] += tout
+    edit.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    _usage_file().write_text(json.dumps(d), encoding="utf-8")
+
+
+def chat_json(system: str, user: str, max_tokens: int = 900) -> dict:
+    key = _key()
+    if not key:
+        raise LLMError(409, status()["detail"])
+    body = {"model": model(), "temperature": 0, "max_tokens": max_tokens,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+    if _preset().get("json"):
+        body["response_format"] = {"type": "json_object"}
+    req = urllib.request.Request(f"{base_url()}/chat/completions", data=json.dumps(body).encode(),
+                                 headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
+    try:
+        with urllib.request.urlopen(req, timeout=60) as r:
+            res = json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        who = _preset()["label"]
+        hint = {401: "키가 올바르지 않아요", 402: f"{who} 잔액이 부족해요", 404: "주소나 모델 이름이 맞지 않아요. 설정에서 확인해 주세요",
+                429: "요청이 너무 많거나 한도를 넘었어요. 잠시 뒤에 다시 해 주세요"}.get(e.code, f"{who} 오류 {e.code}")
+        raise LLMError(502, hint)
+    except (urllib.error.URLError, TimeoutError):
+        raise LLMError(502, f"{_preset()['label']}에 연결하지 못했어요. 인터넷과 주소를 확인해 주세요")
+    u = res.get("usage") or {}
+    _count(int(u.get("prompt_tokens", 0)), int(u.get("completion_tokens", 0)))
+    try:
+        content = res["choices"][0]["message"]["content"] or ""
+    except (KeyError, IndexError, TypeError):
+        raise LLMError(502, "AI 답변을 읽지 못했어요. 다시 시도해 주세요")
+    try:
+        return json.loads(content)
+    except ValueError:  # JSON 모드가 없는 업체는 코드블록이나 설명이 붙어 올 수 있어 첫 JSON 객체만 꺼낸다
+        m = re.search(r"\{.*\}", content, re.S)
+        try:
+            return json.loads(m.group(0)) if m else (_ for _ in ()).throw(ValueError())
+        except ValueError:
+            raise LLMError(502, "AI 답변을 읽지 못했어요. 모델을 바꾸거나 다시 시도해 주세요")
+
+
+SYSTEM = """너는 채용공고에서 지원 관리에 필요한 사실만 뽑는 도우미다. 공고에 없는 내용은 추측하지 말고 null 로 둔다.
+오늘 날짜는 {today} 이다. 마감 연도가 없으면 오늘 이후 가장 가까운 날짜로 본다.
+반드시 아래 키만 가진 JSON 객체 하나로 답한다.
+{{"company": "회사명", "role": "직무명(공고 제목 그대로 짧게)", "deadline_date": "YYYY-MM-DD 또는 null",
+ "deadline_time": "HH:MM 또는 null", "rolling": 상시·수시채용이면 true, "employment": "신입|경력|인턴|기타 중 하나 또는 null",
+ "location": "근무지 또는 null", "stack": ["요구·우대 기술 최대 6개"], "summary": "공고 한 줄 요약 60자 이내",
+ "next": "지원하려면 지금 할 다음 한 단계를 30자 이내로(예: 이력서 확인 후 지원서 작성)", "confidence": "high|medium|low"}}
+마감이 '채용 시 마감'이면 rolling 을 true 로, 마감일은 null 로 둔다."""
+
+
+def extract_posting(text: str) -> dict:
+    out = chat_json(SYSTEM.format(today=date.today().isoformat()), text[:14000])
+    out["company"] = str(out.get("company") or "").strip()
+    out["role"] = str(out.get("role") or "").strip()
+    if not out["company"]:
+        raise LLMError(422, "회사명을 찾지 못했어요. 공고 본문을 더 넣어 주세요")
+    return out

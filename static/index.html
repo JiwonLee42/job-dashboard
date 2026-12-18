@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>취준기록</title>
+  <script>
+    try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/design.css">
+</head>
+<body>
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
+      <symbol id="i-todo" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="M12 11h4M12 16h4M8 11h.01M8 16h.01"/></symbol>
+      <symbol id="i-briefcase" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="7" rx="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></symbol>
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+      <symbol id="i-send" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></symbol>
+      <symbol id="i-file" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8M16 13H8M16 17H8"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+      <symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+      <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+      <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+      <symbol id="i-ext" viewBox="0 0 24 24"><path d="M15 3h6v6M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></symbol>
+      <symbol id="i-flag" viewBox="0 0 24 24"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><path d="M4 22v-7"/></symbol>
+      <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/></symbol>
+    </defs>
+  </svg>
+
+  <a class="skip" href="#main">본문으로 건너뛰기</a>
+
+  <div class="shell">
+    <aside class="sidebar" id="sidebar" aria-label="메뉴">
+      <div class="brand">
+        <img class="brand-logo" src="/assets/logo.svg" alt="" width="56" height="56">
+        <span class="brand-name">취준기록</span>
+      </div>
+      <nav class="nav" aria-label="메인 메뉴">
+        <a class="nav-item" href="#/job" data-route="job"><span class="nav-ic" style="--icon:url(/assets/nav-job.svg)"></span><span>취업</span></a>
+        <a class="nav-item" href="#/plan" data-route="plan"><span class="nav-ic" style="--icon:url(/assets/nav-plan.svg)"></span><span>할 일</span></a>
+      </nav>
+      <div class="pro" id="streakCard" hidden></div>
+    </aside>
+    <div class="scrim" id="scrim"></div>
+
+    <div class="main-col">
+      <header class="topbar">
+        <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="메뉴 열기" aria-controls="sidebar" aria-expanded="false"><svg class="ic"><use href="#i-menu"/></svg></button>
+        <h1 class="page-title" id="pageTitle">Dashboard</h1>
+        <div class="gsearch-wrap">
+          <label class="gsearch">
+            <img src="/assets/search.svg" alt="" width="28" height="28">
+            <span class="sr">공고 검색</span>
+            <input id="q" type="search" placeholder="Search here..." autocomplete="off" aria-controls="searchPop">
+            <kbd>⌘K</kbd>
+          </label>
+          <div class="pop search-pop" id="searchPop" hidden></div>
+        </div>
+        <span class="spacer"></span>
+        <button class="sync-btn" id="syncBtn" type="button"><svg class="ic"><use href="#i-refresh"/></svg><span class="sync-label">동기화</span><small id="syncTime"></small></button>
+        <div class="theme-wrap">
+          <button class="theme-btn" id="settingsBtn" type="button" aria-label="설정" title="설정" onclick="Settings.open()"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+          <button class="theme-btn" id="themeBtn" type="button" aria-haspopup="menu" aria-expanded="false" aria-label="라이트모드"><svg class="ic" id="themeIcon" aria-hidden="true"><use href="#i-sun"></use></svg></button>
+          <div class="pop theme-pop" id="themeMenu" role="menu" hidden>
+            <button type="button" role="menuitem" data-theme-set="system">시스템 설정</button>
+            <button type="button" role="menuitem" data-theme-set="light">라이트모드</button>
+            <button type="button" role="menuitem" data-theme-set="dark">다크모드</button>
+          </div>
+        </div>
+        <div class="bell-wrap">
+          <button class="bell" id="bellBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="다가오는 마감 알림"><img src="/assets/bell.svg" alt="" width="24" height="24"><img class="bell-dot" id="bellDot" src="/assets/bell-dot.svg" alt="" width="8" height="8" hidden></button>
+          <div class="pop bell-pop" id="bellPop" hidden></div>
+        </div>
+      </header>
+
+      <main class="content" id="main">
+        <div class="alert alert-error" id="error" role="alert" hidden></div>
+
+        <section class="page" id="page-home" data-page="home" aria-label="홈"></section>
+
+        <!-- 취준: 기존 메인 화면 -->
+        <section class="page" id="page-job" data-page="job" aria-label="취준" hidden>
+          <nav class="jtabs" id="jobTabs" role="tablist" aria-label="취업 화면 나누기">
+            <button type="button" role="tab" data-tab="now">현황</button>
+            <button type="button" role="tab" data-tab="posts">공고</button>
+            <button type="button" role="tab" data-tab="docs">서류</button>
+            <button type="button" role="tab" data-tab="report">리포트</button>
+          </nav>
+          <section class="card intake" data-tab="now" id="intake" aria-labelledby="intakeTitle">
+            <div class="card-h"><div><h2 id="intakeTitle">공고 넣기</h2><p class="card-sub" id="intakeSub">공고 링크나 JD 원문을 넣으면 AI가 직무분석·지원전략을 만들고 대시보드에 추가합니다.</p></div></div>
+            <div class="card-b">
+              <form class="intake-form" id="intakeForm">
+                <label class="sr" for="intakeText">공고 URL 또는 JD 원문</label>
+                <textarea id="intakeText" rows="2" placeholder="https://... 또는 공고 내용을 붙여넣기"></textarea>
+                <button class="btn btn-primary" id="intakeBtn" type="submit">AI로 분석해서 추가</button>
+              </form>
+              <div class="intake-run" id="intakeRun" hidden>
+                <p class="intake-state" id="intakeState" role="status" aria-live="polite"></p>
+                <ol class="intake-log" id="intakeLog"></ol>
+                <div class="intake-result" id="intakeResult" hidden></div>
+              </div>
+            </div>
+          </section>
+
+          <div class="alert alert-warn" data-tab="now" id="stale" hidden><svg class="ic"><use href="#i-alert"/></svg><span id="staleText"></span></div>
+
+          <section class="card summary" data-tab="now" id="jobSummary" aria-labelledby="jobSummaryTitle">
+            <div class="summary-head">
+              <div>
+                <h2 id="jobSummaryTitle">마감</h2>
+                <p class="card-sub" id="pageSub"></p>
+              </div>
+              <div class="summary-actions">
+                <a class="btn" id="openResume" href="/doc?p=01_portfolio/%EB%A7%88%EC%8A%A4%ED%84%B0_%EC%9D%B4%EB%A0%A5%EC%84%9C.md" data-doc="01_portfolio/마스터_이력서.md" target="_blank" rel="noopener"><img src="/assets/export.svg" alt="" width="16" height="16">마스터 이력서</a>
+                <a class="btn" id="openPortfolio" href="/doc?p=01_portfolio/%EB%A7%88%EC%8A%A4%ED%84%B0_%ED%8F%AC%ED%8A%B8%ED%8F%B4%EB%A6%AC%EC%98%A4.md" data-doc="01_portfolio/마스터_포트폴리오.md" target="_blank" rel="noopener"><img src="/assets/export.svg" alt="" width="16" height="16">마스터 포트폴리오</a>
+                <a class="btn" id="openMd" href="/doc?p=00_%EB%A7%88%EC%8A%A4%ED%84%B0_%ED%98%84%ED%99%A9/%EB%8C%80%EC%8B%9C%EB%B3%B4%EB%93%9C.md" data-doc="00_마스터_현황/대시보드.md" target="_blank" rel="noopener"><img src="/assets/export.svg" alt="" width="16" height="16">원본 열기</a>
+                <button class="btn btn-primary" id="reload" type="button"><svg class="ic"><use href="#i-refresh"/></svg>다시 읽기</button>
+              </div>
+            </div>
+            <div class="tiles" id="stats"></div>
+          </section>
+
+          <div class="grid grid-2-1" data-tab="now">
+            <section class="card" id="schedule" aria-labelledby="scheduleTitle">
+              <div class="card-h">
+                <div>
+                  <h2 id="scheduleTitle">마감 일정</h2>
+                  <p class="card-sub" id="scheduleSub"></p>
+                </div>
+                <div class="sgb-group" id="range" role="group" aria-label="표시 범위">
+                  <button type="button" class="sgb" data-range="14">2주</button>
+                  <button type="button" class="sgb" data-range="28">4주</button>
+                  <button type="button" class="sgb" data-range="all">전체</button>
+                </div>
+              </div>
+              <div class="card-b">
+                <div class="ruler-wrap" id="rulerWrap">
+                  <div class="ruler" id="ruler" role="img" aria-label="마감 일정 눈금자"></div>
+                  <svg class="leaders" id="leaders" aria-hidden="true"></svg>
+                  <div class="cols" id="cols"></div>
+                </div>
+                <p class="hint" id="rangeHint" hidden></p>
+                <p class="empty-note" id="scheduleEmpty" hidden></p>
+              </div>
+            </section>
+
+            <section class="card" id="todo" aria-labelledby="todoTitle">
+              <div class="card-h"><h2 id="todoTitle">지금 할 일</h2></div>
+              <ul class="feed" id="todoList"></ul>
+            </section>
+          </div>
+
+          <section class="card" data-tab="now" id="process" aria-labelledby="processTitle">
+            <div class="card-h">
+              <div>
+                <h2 id="processTitle">전형 일정</h2>
+                <p class="card-sub" id="processSub"></p>
+              </div>
+            </div>
+            <div class="proc" id="processList"></div>
+            <p class="empty-note" id="processEmpty" hidden></p>
+            <details class="proc-past" id="processPast" hidden>
+              <summary>지난 일정 <span id="processPastN"></span></summary>
+              <div class="proc" id="processPastList"></div>
+            </details>
+          </section>
+
+          <section class="card" data-tab="report" id="report" aria-labelledby="reportTitle">
+            <div class="card-h"><div><h2 id="reportTitle">누적 리포트</h2><p class="card-sub">지원 기록·제출본·경험·문항을 합쳐 본 숫자</p></div></div>
+            <div class="card-b" id="reportBody"></div>
+          </section>
+
+          <div class="grid grid-1-1" data-tab="report">
+            <section class="card" aria-labelledby="stageTitle">
+              <div class="card-h"><h2 id="stageTitle">단계별 현황</h2></div>
+              <div class="card-b">
+                <div class="stagebar" id="stagebar" role="group" aria-label="단계별 공고 수"></div>
+                <ul class="legend" id="legend"></ul>
+              </div>
+            </section>
+
+            <section class="card" aria-labelledby="funnelTitle">
+              <div class="card-h"><div><h2 id="funnelTitle">지원 퍼널</h2><p class="card-sub">공고를 찾은 뒤 제출까지 얼마나 왔나</p></div></div>
+              <div class="card-b"><ul class="progress-list" id="funnel"></ul></div>
+            </section>
+          </div>
+
+          <section class="card" data-tab="report" aria-labelledby="passTitle">
+            <div class="card-h"><div><h2 id="passTitle">서류 통과율</h2><p class="card-sub" id="passSub"></p></div></div>
+            <div class="card-b">
+              <div class="grid grid-1-1 pass-grid">
+                <div><p class="today-group">Fit 점수별</p><ul class="progress-list" id="passFit"></ul></div>
+                <div><p class="today-group">맞춤 정도별</p><ul class="progress-list" id="passTailor"></ul></div>
+              </div>
+            </div>
+          </section>
+
+          <section class="card" data-tab="posts" id="ledger" aria-labelledby="ledgerTitle">
+            <div class="card-h">
+              <h2 id="ledgerTitle">공고 <span class="count" id="total"></span></h2>
+              <div class="sgb-group" id="ledgerView" role="group" aria-label="보기">
+                <button type="button" class="sgb" data-view="table" aria-pressed="true">표</button>
+                <button type="button" class="sgb" data-view="board" aria-pressed="false">칸반</button>
+                <button type="button" class="sgb" data-view="timeline" aria-pressed="false">타임라인</button>
+              </div>
+            </div>
+            <div class="toolbar"><div class="filters" id="filters" role="group" aria-label="단계 필터"></div></div>
+            <div class="table" id="rows" role="table" aria-label="공고 목록"></div>
+            <div class="board" id="board" hidden></div>
+            <div class="tline" id="timeline" hidden></div>
+            <p class="empty" id="empty" hidden>조건에 맞는 공고가 없습니다. 필터를 “전체”로 바꿔보세요.</p>
+          </section>
+
+          <section class="card" data-tab="docs" id="versions" aria-labelledby="versionsTitle">
+            <div class="card-h"><div><h2 id="versionsTitle">문서 버전</h2><p class="card-sub" id="versionsSub">제출할 때 남긴 이력서·포트폴리오 버전과 그 버전으로 낸 공고</p></div></div>
+            <div class="card-b" id="versionsBody"><p class="empty-note">불러오는 중…</p></div>
+          </section>
+
+          <section class="card" data-tab="docs" id="bank" aria-labelledby="bankTitle">
+            <div class="card-h"><div><h2 id="bankTitle">경험·문항 은행</h2><p class="card-sub" id="bankSub">어떤 경험을 어느 공고에 썼는지, 비슷한 자소서 문항은 무엇인지</p></div></div>
+            <div class="card-b" id="bankBody"><p class="empty-note">불러오는 중…</p></div>
+          </section>
+
+          <section class="card" data-tab="posts" id="log" aria-labelledby="logTitle">
+            <div class="card-h"><h2 id="logTitle">제출·결과 기록</h2></div>
+            <div class="table" id="logRows"></div>
+            <p class="card-note">제출일은 해당 공고의 마감일 기준으로 적은 값입니다. 실제 제출일이 다르면 <code>00_마스터_현황/대시보드.md</code>를 고쳐주세요.</p>
+          </section>
+
+          <footer class="foot">
+            공고 행의 “처리” 버튼(제출 완료·안 함·안 할 거임)은 <code>00_마스터_현황/대시보드.md</code>에 바로 기록되고 옵시디언에도 같은 내용이 보입니다. 그 밖의 항목은 md를 고치고 “다시 읽기”를 누르세요.
+          </footer>
+        </section>
+
+        <section class="page" id="page-study" data-page="study" aria-label="공부" hidden></section>
+        <section class="page" id="page-calendar" data-page="calendar" aria-label="캘린더" hidden></section>
+        <section class="page" id="page-plan" data-page="plan" aria-label="계획" hidden></section>
+        <section class="page" id="page-intern" data-page="intern" aria-label="인턴관리" hidden></section>
+        <section class="page" id="page-portfolio" data-page="portfolio" aria-label="포트폴리오" hidden></section>
+      </main>
+    </div>
+  </div>
+
+  <dialog class="dlg" id="addDialog" aria-labelledby="addTitle">
+    <form id="addForm" method="dialog">
+      <h2 id="addTitle">할 일 추가</h2>
+      <label class="fld"><span>할 일 <em class="fld-hint">한 줄에 하나씩 — 여러 개를 붙여넣어도 돼요 (Enter 추가, Shift+Enter 줄바꿈)</em></span><textarea id="addTask" rows="3" autocomplete="off" placeholder="예: Spring Batch 정리"></textarea></label>
+      <div class="fld">
+        <span>분류</span>
+        <div class="cat-picks" id="catPicks" role="group" aria-label="분류 고르기"></div>
+        <input id="addCat" type="text" maxlength="20" autocomplete="off" placeholder="직접 입력 (비워도 됩니다)" aria-label="분류 직접 입력">
+      </div>
+      <label class="fld"><span>날짜</span><input id="addDate" type="date"></label>
+      <label class="chk"><input id="addNoDate" type="checkbox"> 기한 없음 (날짜를 정하지 않고 ‘기한 없음’ 목록에 넣기)</label>
+      <div class="dlg-actions">
+        <button type="button" class="btn" id="addCancel">취소</button>
+        <button type="submit" class="btn btn-primary" id="addSubmit">추가</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dlg" id="studyDialog" aria-labelledby="studyTitle">
+    <form id="studyForm" method="dialog">
+      <h2 id="studyTitle">새로운 공부 하기</h2>
+      <div class="fld" id="studyProjField" hidden><span>어떤 프로젝트?</span><div class="cat-picks" id="studyProjPicks" role="group" aria-label="프로젝트 고르기"></div></div>
+      <label class="fld"><span>무슨 공부를 할까요? <em class="fld-hint">한 줄에 하나씩 — 여러 개를 붙여넣어도 돼요 (Enter 시작, Shift+Enter 줄바꿈)</em></span><textarea id="studyTask" rows="3" autocomplete="off" placeholder="예: Spring Security JWT 필터 흐름"></textarea></label>
+      <div class="chk-group">
+        <p class="chk-title">어디에 넣을까요?</p>
+        <label class="chk"><input id="studyPlan" type="checkbox"> 공부 계획에 넣기 <input id="studyPlanDate" type="date" aria-label="계획 날짜" class="inline-date"></label>
+        <div class="fld" id="studyCatField" style="margin:2px 0 12px 26px">
+          <div class="cat-picks" id="studyCatPicks" role="group" aria-label="분류 고르기"></div>
+          <input id="studyCat" type="text" maxlength="20" autocomplete="off" placeholder="분류 직접 입력 (비워도 공부로 들어갑니다)" aria-label="분류 직접 입력">
+        </div>
+        <label class="chk"><input id="studyLog" type="checkbox"> 오늘 일지의 ‘공부한 것’에 적기</label>
+      </div>
+      <div class="dlg-actions">
+        <button type="button" class="btn" id="studyCancel">취소</button>
+        <button type="submit" class="btn btn-primary" id="studySubmit">시작하기</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dlg" id="topicDialog" aria-labelledby="topicTitle">
+    <form id="topicForm" method="dialog">
+      <h2 id="topicTitle">새 정리 문서 만들기</h2>
+      <div class="fld">
+        <span>카테고리</span>
+        <div class="cat-picks" id="topicCatPicks" role="group" aria-label="카테고리 고르기"></div>
+      </div>
+      <label class="fld"><span>제목</span><input id="topicName" type="text" maxlength="120" autocomplete="off" placeholder="예: Spring Security JWT 필터 흐름"></label>
+      <div class="dlg-actions">
+        <button type="button" class="btn" id="topicCancel">취소</button>
+        <button type="submit" class="btn btn-primary" id="topicSubmit">만들기</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dlg" id="researchDialog" aria-labelledby="researchTitle">
+    <form id="researchForm" method="dialog">
+      <h2 id="researchTitle">새 연구 노트 만들기</h2>
+      <p class="card-sub" id="researchProject"></p>
+      <label class="fld"><span>연구 주제</span><input id="researchName" type="text" maxlength="120" autocomplete="off" placeholder="예: Redis ZSET 캐시 무효화 전략 비교"></label>
+      <div class="dlg-actions">
+        <button type="button" class="btn" id="researchCancel">취소</button>
+        <button type="submit" class="btn btn-primary" id="researchSubmit">만들고 열기</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="pd" id="pd" hidden>
+    <div class="pd-backdrop" id="pdBackdrop"></div>
+    <aside class="pd-panel" id="pdPanel" role="dialog" aria-modal="true" aria-labelledby="pdTitle" tabindex="-1"></aside>
+  </div>
+  <script src="/js/core.js"></script>
+  <script src="/js/job.js"></script>
+  <script src="/js/study.js"></script>
+  <script src="/js/plan.js"></script>
+  <script src="/js/calendar.js"></script>
+  <script src="/js/portfolio.js"></script>
+  <script src="/js/routine.js"></script>
+  <script src="/js/intern.js"></script>
+  <script src="/js/home.js"></script>
+  <script src="/js/intake.js"></script>
+  <script src="/js/posting.js"></script>
+  <script src="/js/docs.js"></script>
+  <script src="/js/settings.js"></script>
+  <script src="/js/focus.js"></script>
+  <script src="/js/main.js"></script>
+</body>
+</html>

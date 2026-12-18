@@ -1,0 +1,330 @@
+"""서류 버전: 제출할 때 낸 파일을 남기고(스냅샷), 어떤 버전을 어디에 냈는지 모아 보고, 두 md 를 비교한다.
+
+- 스냅샷 규칙은 scripts/snapshot_submission.py 와 같다: 공고폴더/제출본/YYYY-MM-DD/ 에 복사 + 제출정보.md
+- 버전 = 파일 내용의 sha256 앞 7자리. 제출·결과 기록 표의 이력서·포트폴리오 칸에 `파일명#해시` 로 남는다
+"""
+import difflib
+import hashlib
+import re
+import shutil
+import unicodedata
+from datetime import date, datetime
+from pathlib import Path
+
+import parse
+
+KINDS = {
+    "resume": ("이력서", re.compile(r"이력서|resume|\bcv\b", re.I)),
+    "portfolio": ("포트폴리오", re.compile(r"포트폴리오|portfolio", re.I)),
+    "essay": ("자소서", re.compile(r"자소서|자기소개서|최종제출본|문항", re.I)),
+}
+KIND_LABEL = {k: v[0] for k, v in KINDS.items()}
+LABEL_KIND = {v[0]: k for k, v in KINDS.items()}
+TAILOR = ("범용", "부분", "완전")
+DOC_EXT = {".md", ".pdf", ".docx", ".hwp", ".html", ".txt"}
+TEXT_EXT = {".md", ".txt", ".html"}
+ESSAY_SKIP = re.compile(r"샘플|가이드|개요|색인|분석|^자소서_?문항$", re.I)
+SKIP_NAME = re.compile(r"분석|전략|방향|개요|구조|체크|면접|README|가이드|컨설팅|실험|작전|로드맵|재구성|측정|소재", re.I)
+# 기본본: 공고마다 고쳐 쓰는 원본. 없으면 그냥 빠진다
+BASES = ["01_portfolio/마스터_이력서.md", 
+         "01_portfolio/마스터_포트폴리오.md", "02_applications/마스터_자소서/마스터_자소서.md"]
+
+
+class VersionError(Exception):
+    def __init__(self, status, msg):
+        super().__init__(msg)
+        self.status = status
+
+
+def _root() -> Path:
+    return parse.ROOT
+
+
+def _apps() -> Path:
+    return parse.ROOT / "02_applications" / "공고별_지원"
+
+
+def _rel(p: Path) -> str:
+    return p.resolve().relative_to(_root().resolve()).as_posix()
+
+
+def _inside(rel: str) -> Path:
+    p = (_root() / rel).resolve()
+    if _root().resolve() not in p.parents or not p.is_file():
+        raise VersionError(404, f"파일이 없습니다: {rel}")
+    return p
+
+
+def short_hash(p: Path) -> str:
+    return hashlib.sha256(p.read_bytes()).hexdigest()[:7]
+
+
+def nfc(s: str) -> str:
+    return unicodedata.normalize("NFC", s)  # macOS 파일 이름은 한글이 풀어 쓴(NFD) 꼴일 수 있다
+
+
+def kind_of(name: str):
+    name = nfc(name)
+    for k, (_, pat) in KINDS.items():
+        if pat.search(name):
+            return k
+    return None
+
+
+def _info(p: Path, kind=None) -> dict:
+    st = p.stat()
+    return {"path": _rel(p), "name": nfc(p.name), "kind": kind or kind_of(p.name), "ext": p.suffix.lower(),
+            "modified": datetime.fromtimestamp(st.st_mtime).strftime("%Y-%m-%d %H:%M"), "hash": short_hash(p),
+            "text": p.suffix.lower() in TEXT_EXT}
+
+
+def _posting_folder(doc_rel: str) -> Path:
+    apps = _apps().resolve()
+    path = (_root() / (doc_rel or "")).resolve()
+    if apps not in path.parents or not path.exists():
+        raise VersionError(404, "공고 전용 폴더가 없어 제출본을 남길 수 없습니다. 파일을 공고별_지원/<공고>/ 에 두면 쓸 수 있어요")
+    folder = path if path.is_dir() else path.parent
+    while folder.parent != apps and apps in folder.parents:
+        folder = folder.parent
+    return folder
+
+
+def _tailored(folder: Path):
+    """공고 폴더 안의 맞춤본(이력서·포트폴리오·자소서로 보이는 파일). 제출본 폴더와 분석 문서는 뺀다."""
+    out = []
+    for p in sorted(folder.rglob("*")):
+        if not p.is_file() or p.suffix.lower() not in DOC_EXT or "제출본" in p.relative_to(folder).parts:
+            continue
+        k, stem = kind_of(p.name), nfc(p.stem)
+        if k and not (SKIP_NAME.search(stem) if k != "essay" else ESSAY_SKIP.search(stem)):
+            out.append(_info(p, k))
+    return out
+
+
+def _bases():
+    out = []
+    for rel in BASES:
+        p = _root() / rel
+        if p.is_file():
+            out.append(_info(p))
+    return out
+
+
+def candidates(doc_rel: str) -> dict:
+    """제출 창에 보여 줄 후보: 이 공고 폴더의 맞춤본 + 기본본."""
+    folder = _posting_folder(doc_rel)
+    return {"folder": _rel(folder), "tailored": _tailored(folder), "bases": _bases(), "today": date.today().isoformat()}
+
+
+def snapshot(doc_rel: str, files: dict, tailor: str, day: str = "") -> dict:
+    """files = {"resume": [rel...], "portfolio": [...], "essay": [...]} 를 제출본/날짜/ 로 복사하고 제출정보.md 를 쓴다."""
+    if tailor not in TAILOR:
+        raise VersionError(400, "맞춤 정도는 범용·부분·완전 중 하나여야 합니다")
+    day = day or date.today().isoformat()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+        raise VersionError(400, "날짜 형식이 올바르지 않습니다")
+    picked = {k: [_inside(r) for r in (files.get(k) or [])] for k in KINDS}
+    if not any(picked.values()):
+        raise VersionError(400, "낸 파일을 하나 이상 골라 주세요")
+    folder = _posting_folder(doc_rel)
+    dest = folder / "제출본" / day
+    dest.mkdir(parents=True, exist_ok=True)
+    rows, cells = [], {}
+    for k, paths in picked.items():
+        parts = []
+        for src in paths:
+            target = dest / src.name
+            if target.resolve() != src.resolve():
+                shutil.copy2(src, target)
+            h = short_hash(src)
+            rows.append(f"| {KIND_LABEL[k]} | {src.name} | {_rel(src)} | "
+                        f"{datetime.fromtimestamp(src.stat().st_mtime).strftime('%Y-%m-%d %H:%M')} | {h} |")
+            parts.append(f"{src.name}#{h}")
+        cells[k] = ", ".join(parts) or "-"
+    info = dest / "제출정보.md"
+    head = [f"# 제출 정보 ({day})", "", f"- 맞춤 정도: {tailor}", "", "| 종류 | 파일 | 원본 | 원본 수정일 | 해시 |", "|---|---|---|---|---|"]
+    if info.exists():  # 같은 날 두 번 내면 표에 줄만 더한다
+        old = info.read_text(encoding="utf-8").rstrip("\n").splitlines()
+        info.write_text("\n".join(old + rows) + "\n", encoding="utf-8")
+    else:
+        info.write_text("\n".join(head + rows) + "\n", encoding="utf-8")
+    return {"dir": _rel(dest), "resume": cells["resume"], "portfolio": cells["portfolio"], "essay": cells["essay"], "tailor": tailor}
+
+
+def _snapshots():
+    out = []
+    if not _apps().is_dir():
+        return out
+    for info in sorted(_apps().glob("*/제출본/*/제출정보.md")):
+        folder, day = info.parent.parent.parent, info.parent.name
+        text = info.read_text(encoding="utf-8")
+        tailor = re.search(r"맞춤 정도:\s*(\S+)", text)
+        for r in parse.table(text):
+            if len(r) >= 5 and parse.clean(r[0]) in LABEL_KIND:
+                out.append({"folder": folder.name, "date": day, "kind": LABEL_KIND[parse.clean(r[0])], "name": parse.clean(r[1]),
+                            "source": parse.clean(r[2]), "hash": parse.clean(r[4]), "tailor": tailor.group(1) if tailor else None,
+                            "copy": _rel(info.parent / parse.clean(r[1])) if (info.parent / parse.clean(r[1])).is_file() else None})
+    return out
+
+
+CELL_RE = re.compile(r"([^,#]+?)#([0-9a-f]{7})")
+
+
+def overview(posts) -> dict:
+    """버전 탭: 기본본, 공고별 맞춤본, 그리고 버전(해시)별로 어느 공고에 냈고 결과가 어땠는지."""
+    posts = [{**p, "_log": p.get("log", [])} for p in posts]  # parse.outcome 은 _log 를 본다
+    by_folder = {}
+    for p in posts:
+        m = re.search(r"공고별_지원/([^/]+)/", p.get("doc") or "")
+        if m:
+            by_folder[m.group(1)] = p
+    used = {}  # (kind, hash) -> {name, posts: [...]}
+
+    def add(kind, name, h, p, day, tailor, source=None):
+        key = (kind, h)
+        v = used.setdefault(key, {"kind": kind, "hash": h, "name": name, "source": source, "uses": []})
+        v["source"] = v["source"] or source
+        if p and any(u["id"] == p["id"] for u in v["uses"]):
+            return
+        o = parse.outcome(p) if p else {"doc": "waiting"}
+        v["uses"].append({"id": p["id"] if p else None, "company": p["company"] if p else "?", "role": p.get("role") if p else "",
+                          "date": day, "tailor": tailor, "result": o["doc"]})
+
+    for s in _snapshots():
+        add(s["kind"], s["name"], s["hash"], by_folder.get(s["folder"]), s["date"], s["tailor"], s["source"])
+    for p in posts:
+        for e in p.get("_log", []):
+            for kind in ("resume", "portfolio"):
+                for name, h in CELL_RE.findall(e.get(kind) or ""):
+                    add(kind, name.strip(), h, p, e.get("date"), e.get("tailor"))
+
+    versions = []
+    for v in used.values():
+        n = len(v["uses"])
+        passed = sum(u["result"] == "passed" for u in v["uses"])
+        decided = sum(u["result"] in ("passed", "rejected") for u in v["uses"])
+        v.update(count=n, passed=passed, decided=decided, rate=round(passed / decided * 100) if decided else None)
+        v["uses"].sort(key=lambda u: u["date"] or "", reverse=True)
+        versions.append(v)
+    versions.sort(key=lambda v: max((u["date"] or "" for u in v["uses"]), default=""), reverse=True)
+
+    tailored = []
+    if _apps().is_dir():
+        for folder in sorted(p for p in _apps().iterdir() if p.is_dir()):
+            files = [f for f in _tailored(folder) if f["kind"] in ("resume", "portfolio")]  # 자소서는 공고 상세에서 본다
+            if files:
+                p = by_folder.get(folder.name)
+                tailored.append({"folder": folder.name, "company": p["company"] if p else folder.name, "role": p.get("role", "") if p else "",
+                                 "id": p["id"] if p else None, "files": files})
+    applied = [p for p in posts if parse.outcome(p)["applied"]]
+    recorded = {u["id"] for v in versions for u in v["uses"] if u["id"]}
+    return {"bases": _bases(), "versions": versions, "tailored": tailored,
+            "missing": [{"id": p["id"], "company": p["company"], "role": p.get("role", "")} for p in applied if p["id"] not in recorded]}
+
+
+def diff(a_rel: str, b_rel: str) -> dict:
+    """두 텍스트 문서의 줄 단위 차이. PDF·docx 는 비교하지 않는다."""
+    a, b = _inside(a_rel), _inside(b_rel)
+    if a.suffix.lower() not in TEXT_EXT or b.suffix.lower() not in TEXT_EXT:
+        raise VersionError(400, "md·txt 문서끼리만 비교할 수 있어요. PDF·docx 는 파일 정보만 보여 줍니다")
+    al = a.read_text(encoding="utf-8", errors="replace").splitlines()
+    bl = b.read_text(encoding="utf-8", errors="replace").splitlines()
+    rows, add, rem = [], 0, 0
+    for line in difflib.unified_diff(al, bl, lineterm="", n=2):
+        if line.startswith(("---", "+++")):
+            continue
+        if line.startswith("@@"):
+            rows.append({"t": "hunk", "s": line})
+        elif line.startswith("+"):
+            add += 1
+            rows.append({"t": "add", "s": line[1:]})
+        elif line.startswith("-"):
+            rem += 1
+            rows.append({"t": "del", "s": line[1:]})
+        else:
+            rows.append({"t": "ctx", "s": line[1:]})
+    ratio = difflib.SequenceMatcher(None, "\n".join(al), "\n".join(bl), autojunk=False).quick_ratio()
+    return {"a": _info(a), "b": _info(b), "added": add, "removed": rem, "same": round(ratio * 100),
+            "rows": rows[:1500], "truncated": len(rows) > 1500}
+
+
+# ---------- 버전 기록: 언제든 저장, 이전과 비교, 되돌리기 ----------
+# 파일 옆 `버전기록/<파일이름>/` 폴더에 사본과 기록.json 을 둔다. 옵시디언에서도 그대로 보인다.
+import json as _json
+
+
+def _hist_dir(p: Path) -> Path:
+    return p.parent / "버전기록" / p.stem
+
+
+def _hist_index(p: Path) -> list:
+    f = _hist_dir(p) / "기록.json"
+    try:
+        return _json.loads(f.read_text(encoding="utf-8")) if f.is_file() else []
+    except ValueError:
+        return []
+
+
+def _hist_write(p: Path, items: list) -> None:
+    d = _hist_dir(p)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / "기록.json").write_text(_json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+def _line_delta(a: Path, b: Path):
+    if a.suffix.lower() not in TEXT_EXT:
+        return None
+    al = a.read_text(encoding="utf-8", errors="replace").splitlines()
+    bl = b.read_text(encoding="utf-8", errors="replace").splitlines()
+    add = rem = 0
+    for l in difflib.unified_diff(al, bl, lineterm="", n=0):
+        if l.startswith(("---", "+++", "@@")):
+            continue
+        add += l.startswith("+")
+        rem += l.startswith("-")
+    return {"add": add, "rem": rem}
+
+
+def save_version(doc_rel: str, note: str = "") -> dict:
+    p = _inside(doc_rel)
+    items = _hist_index(p)
+    h = short_hash(p)
+    if items and items[0]["hash"] == h:
+        return {"same": True, "message": "저장된 마지막 버전과 같아서 새로 만들지 않았어요"}
+    now = datetime.now()
+    name = f"{now:%Y%m%d-%H%M%S}_{h}{p.suffix}"
+    d = _hist_dir(p)
+    d.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(p, d / name)
+    items.insert(0, {"file": name, "hash": h, "note": note.strip()[:80], "at": now.strftime("%Y-%m-%d %H:%M")})
+    _hist_write(p, items)
+    return {"same": False, "message": f"버전을 저장했어요 · #{h}", "hash": h}
+
+
+def history(doc_rel: str) -> dict:
+    p = _inside(doc_rel)
+    items = _hist_index(p)
+    cur = short_hash(p)
+    d = _hist_dir(p)
+    out = []
+    for i, it in enumerate(items):
+        f = d / it["file"]
+        if not f.is_file():
+            continue
+        prev = d / items[i + 1]["file"] if i + 1 < len(items) else None
+        out.append({**it, "path": _rel(f), "current": it["hash"] == cur,
+                    "delta": _line_delta(prev, f) if prev and prev.is_file() else None})
+    latest = out[0]["hash"] if out else None
+    return {"doc": _info(p), "dirty": latest != cur, "items": out, "text": p.suffix.lower() in TEXT_EXT}
+
+
+def restore(doc_rel: str, file: str) -> dict:
+    p = _inside(doc_rel)
+    src = (_hist_dir(p) / Path(file).name)
+    if not src.is_file():
+        raise VersionError(404, "그 버전을 찾을 수 없어요")
+    items = _hist_index(p)
+    if not items or items[0]["hash"] != short_hash(p):
+        save_version(doc_rel, "되돌리기 전 자동 저장")
+    shutil.copy2(src, p)
+    return {"message": f"되돌렸어요 · #{short_hash(p)} (직전 상태는 기록에 남겨 두었어요)"}
