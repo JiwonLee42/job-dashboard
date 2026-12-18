@@ -286,3 +286,18 @@ body { font-size: var(--fs-sm); line-height: 1.55; font-variant-numeric: tabular
 .fo-main { display: flex; flex-direction: column; align-items: flex-start; gap: var(--sp-3); }
 .fo-main .fo-next { align-self: stretch; }
 .fo-main .fo-who { margin-top: auto; }
+
+
+/* 공고 상세 분할 보기: 왼쪽은 정보, 오른쪽은 공고 원문 */
+.pd-panel.split { width: min(1360px, 98vw); display: grid; grid-template-columns: minmax(380px, 460px) minmax(0, 1fr); overflow: hidden; }
+.pd-panel.split .pd-main { overflow-y: auto; min-height: 0; }
+.pd-view { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-left: 1px solid var(--line); background: var(--surface, #fff); }
+.pd-view-bar { display: flex; align-items: center; gap: var(--sp-2); padding: var(--sp-3) var(--sp-4); border-bottom: 1px solid var(--line); }
+.pd-view-bar b { font-size: var(--fs-sm); color: var(--title); }
+.pd-view-host { margin-right: auto; font-size: var(--fs-xs); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-view-area { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: auto; }
+.pd-view-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+.pd-view-note { margin: 0; padding: var(--sp-3) var(--sp-4); font-size: var(--fs-sm); color: var(--muted); background: color-mix(in srgb, var(--z-sky, #9DCFEE) 18%, transparent); }
+.pd-view-text { margin: 0; padding: var(--sp-4); white-space: pre-wrap; word-break: break-word; font: inherit; font-size: var(--fs-sm); line-height: 1.75; color: var(--text); }
+.btn-sm.on { background: color-mix(in srgb, #4150B8 14%, transparent); color: #4150B8; border-color: transparent; }
+@media (max-width: 900px) { .pd-panel.split { grid-template-columns: 1fr; grid-template-rows: auto minmax(360px, 1fr); overflow-y: auto; } .pd-view { border-left: 0; border-top: 1px solid var(--line); min-height: 420px; } }

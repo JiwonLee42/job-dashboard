@@ -63,6 +63,7 @@ QUERY_API = {
     "/api/versions": lambda q: versions.overview(parse.build()["postings"]),
     "/api/versions/candidates": lambda q: versions.candidates(q.get("doc", "")),
     "/api/versions/history": lambda q: versions.history(q.get("doc", "")),
+    "/api/posting/page": lambda q: plain.page(q.get("url", "")),
     "/api/versions/diff": lambda q: versions.diff(q.get("a", ""), q.get("b", "")),
     "/api/bank": lambda q: bank.build(parse.build()["postings"]),
 }
@@ -285,7 +286,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 q = {k: v[0] for k, v in parse_qs(url.query).items()}
                 return self._json(200, QUERY_API[url.path](q))
-            except (versions.VersionError, posting.PostingError) as exc:
+            except (versions.VersionError, posting.PostingError, plain.PlainError) as exc:
                 return self._json(exc.status, {"error": str(exc)})
             except Exception as exc:
                 return self._json(500, {"error": f"{type(exc).__name__}: {exc}"})

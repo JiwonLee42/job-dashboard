@@ -1,8 +1,8 @@
 /* 공고 상세: 공고 하나에 걸린 할 일·공고 정보·Fit·쓴 경험·자소서 문항·면접 질문·제출 기록·문서를 오른쪽 패널 한 곳에 모은다.
    원본은 대시보드.md(공고 행)와 공고 폴더의 문서(/api/posting). 읽기만 한다. */
 const Detail = (() => {
-  let current = null, lastFocus = null;
-  const cache = new Map();
+  let current = null, lastFocus = null, split = false;
+  const cache = new Map(), pages = new Map();
 
   const fitOf = (p, d) => (d && d.fit && d.fit.score) || (() => { const m = /Fit\s*(?:약\s*)?(\d{2,3})/.exec(`${p.analysis || ""} ${p.next || ""} ${p.note || ""}`); return m ? Number(m[1]) : null; })();
   const fileName = (rel) => rel.split("/").pop().replace(/\.md$/, "");
@@ -33,7 +33,8 @@ const Detail = (() => {
   function head(p, d) {
     const fit = fitOf(p, d);
     const links = [
-      p.url && h("a", { class: "btn-sm", href: p.url, target: "_blank", rel: "noopener noreferrer" }, "공고 원문"),
+      p.url && h("button", { type: "button", class: "btn-sm" + (split ? " on" : ""), onclick: toggleSplit }, split ? "같이 보기 닫기" : "공고 페이지와 같이 보기"),
+      p.url && h("a", { class: "btn-sm", href: p.url, target: "_blank", rel: "noopener noreferrer" }, "새 탭에서 열기"),
       !p.doc && h("button", { type: "button", class: "btn-sm", title: "직무분석·지원전략 문서를 만들어요(Claude Code, 몇 분)", onclick: () => Intake.deep(p) }, "Claude Code로 깊게 분석"),
       p.doc && (() => { const l = Job.docLink(p.doc); return h("a", { class: "btn-sm", href: l.href, target: l.external ? "_blank" : null, rel: l.external ? "noopener" : null }, "옵시디언에서 열기"); })(),
     ].filter(Boolean);
@@ -55,16 +56,46 @@ const Detail = (() => {
       p.next ? [h("dt", { class: "pd-next-k" }, "다음 한 단계"), h("dd", { class: "pd-next" }, p.next)] : []);
   }
 
-  function originalPreview(p) {
-    if (!p.url) return null;
-    let host = p.url;
-    try { host = new URL(p.url).hostname.replace(/^www\./, ""); } catch (_) { /* 원문 링크가 잘못돼도 상세 화면은 열어 둔다 */ }
-    return section("공고 원문 미리보기", null,
-      h("div", { class: "pd-preview" },
-        h("iframe", { class: "pd-preview-frame", src: p.url, title: `${p.company} ${p.role} 공고 원문`, loading: "lazy" }),
-        h("div", { class: "pd-preview-fallback" },
-          h("span", null, `${host}에서 불러온 원문`),
-          h("a", { href: p.url, target: "_blank", rel: "noopener noreferrer" }, "새 탭에서 열기 ↗"))));
+  function originalPreview() { return null; }
+
+  /* 오른쪽에 공고 페이지를 같이 띄운다. 사이트가 다른 화면에 넣는 것을 막으면 본문 텍스트로 대신 보여 준다. */
+  function viewer(p) {
+    const box = h("section", { class: "pd-view", "aria-label": "공고 원문" });
+    const bar = h("div", { class: "pd-view-bar" }, h("b", null, "공고 원문"), h("span", { class: "pd-view-host" }, ""),
+      h("button", { type: "button", class: "btn-sm", onclick: async () => {
+        try { await navigator.clipboard.writeText(p.url); toast("링크를 복사했어요"); } catch (e) { toast("복사하지 못했어요"); }
+      } }, "링크 복사"),
+      h("a", { class: "btn-sm", href: p.url, target: "_blank", rel: "noopener noreferrer" }, "새 탭에서 열기 ↗"));
+    const area = h("div", { class: "pd-view-area" }, h("p", { class: "pd-view-note" }, "공고 페이지를 불러오는 중…"));
+    box.append(bar, area);
+    (async () => {
+      let r = pages.get(p.url);
+      try {
+        if (!r) {
+          const res = await fetch(`/api/posting/page?url=${encodeURIComponent(p.url)}`);
+          r = await res.json();
+          if (!res.ok) throw new Error(r.error || res.statusText);
+          pages.set(p.url, r);
+        }
+      } catch (e) {
+        area.replaceChildren(h("p", { class: "pd-view-note" }, `${e.message}. 위의 새 탭에서 열기를 눌러 주세요.`));
+        return;
+      }
+      bar.querySelector(".pd-view-host").textContent = r.host;
+      if (r.embeddable) {
+        area.replaceChildren(h("iframe", { class: "pd-view-frame", src: r.url, title: `${p.company} 공고 원문`, referrerpolicy: "no-referrer" }));
+      } else {
+        area.replaceChildren(
+          h("p", { class: "pd-view-note" }, "이 사이트는 다른 화면에 넣을 수 없게 막아 두었어요. 본문만 가져와서 보여 드려요."),
+          r.text ? h("pre", { class: "pd-view-text" }, r.text) : h("p", { class: "pd-view-note" }, "본문을 읽지 못했어요(자바스크립트로 그려지는 페이지일 수 있어요). 새 탭에서 열어 주세요."));
+      }
+    })();
+    return box;
+  }
+
+  function toggleSplit() {
+    split = !split;
+    if (current) paint(current, current.doc ? cache.get(current.doc) || null : null);
   }
 
   function body(p, d, err) {
@@ -104,12 +135,15 @@ const Detail = (() => {
 
   function paint(p, d, err) {
     const panel = $("#pdPanel");
-    panel.replaceChildren(head(p, d), h("div", { class: "pd-body" }, ...body(p, d, err).flat().filter(Boolean)));
+    const hasView = split && p.url;
+    panel.classList.toggle("split", !!hasView);
+    panel.replaceChildren(h("div", { class: "pd-main" }, head(p, d), h("div", { class: "pd-body" }, ...body(p, d, err).flat().filter(Boolean))), hasView ? viewer(p) : null);
   }
 
   async function open(p) {
     if (!p) return;
     current = p;
+    split = false;
     lastFocus = document.activeElement;
     const root = $("#pd");
     root.hidden = false;
@@ -131,7 +165,8 @@ const Detail = (() => {
 
   function close() {
     if (!current) return;
-    current = null;
+    current = null; split = false;
+    $("#pdPanel").classList.remove("split");
     $("#pd").hidden = true;
     document.body.classList.remove("pd-open");
     if (lastFocus && lastFocus.focus) lastFocus.focus();

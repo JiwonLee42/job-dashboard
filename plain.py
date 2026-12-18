@@ -5,8 +5,11 @@
 2) 없으면 제목(og:title, title)과 본문에서 '마감·접수·~ 날짜' 패턴을 찾는다.
 """
 import html as _html
+import ipaddress
 import json
 import re
+import socket
+import urllib.parse
 import urllib.request
 from datetime import date
 
@@ -46,6 +49,55 @@ def _meta(raw: str, prop: str) -> str:
 def _text(raw: str) -> str:
     raw = re.sub(r"(?is)<(script|style|noscript)[^>]*>.*?</\1>", " ", raw)
     return re.sub(r"\s+", " ", _html.unescape(re.sub(r"(?s)<[^>]+>", " ", raw))).strip()
+
+
+def _check_public(url: str):
+    """http(s) 공개 주소만 연다. 내 컴퓨터나 사내망 주소는 막는다."""
+    u = urllib.parse.urlparse(url)
+    if u.scheme not in ("http", "https") or not u.hostname:
+        raise PlainError(400, "http 또는 https 주소만 열 수 있어요")
+    try:
+        infos = socket.getaddrinfo(u.hostname, u.port or (443 if u.scheme == "https" else 80))
+    except OSError:
+        raise PlainError(502, "주소를 찾지 못했어요")
+    for info in infos:
+        ip = ipaddress.ip_address(info[4][0])
+        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+            raise PlainError(400, "내부 주소는 열지 않아요")
+
+
+class _Redirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        _check_public(newurl)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def page(url: str) -> dict:
+    """공고 페이지를 옆 화면에 띄울 수 있는지 확인하고, 못 띄우면 보여 줄 본문 텍스트를 같이 준다."""
+    url = (url or "").strip()
+    _check_public(url)
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 job-dashboard"})
+    try:
+        with urllib.request.build_opener(_Redirect).open(req, timeout=15) as r:
+            head = r.headers
+            raw = r.read(2_000_000).decode(head.get_content_charset() or "utf-8", errors="replace")
+            final = r.geturl()
+    except PlainError:
+        raise
+    except Exception:
+        raise PlainError(502, "페이지를 열지 못했어요")
+    xfo = (head.get("X-Frame-Options") or "").lower()
+    fa = re.search(r"frame-ancestors([^;]*)", head.get("Content-Security-Policy") or "", re.I)
+    blocked = "deny" in xfo or "sameorigin" in xfo or bool(fa and "*" not in fa.group(1))
+    t = re.search(r"(?is)<title[^>]*>(.*?)</title>", raw)
+    title = _meta(raw, "og:title") or (_html.unescape(t.group(1)).strip() if t else "")
+    text = re.sub(r"(?is)<(script|style|noscript|nav|footer|header)[^>]*>.*?</\1>", " ", raw)
+    text = re.sub(r"(?i)<(br|/p|/div|/li|/h[1-6]|/tr)[^>]*>", "\n", text)
+    text = _html.unescape(re.sub(r"(?s)<[^>]+>", " ", text))
+    text = re.sub(r"[ \t\r\f\v]+", " ", text)
+    text = re.sub(r"\n\s*\n+", "\n\n", text).strip()
+    return {"url": final, "host": urllib.parse.urlparse(final).hostname or "", "embeddable": not blocked,
+            "title": title, "text": text[:20000]}
 
 
 DATE = r"(\d{4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})\s*일?"
