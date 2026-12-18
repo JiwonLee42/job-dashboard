@@ -23,6 +23,7 @@ import argparse
 import json
 import mimetypes
 import os
+import sys
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -45,7 +46,7 @@ import blocks
 import vault
 import versions
 
-STATIC = Path(__file__).resolve().parent / "static"
+STATIC = (Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "static").resolve()  # 앱으로 묶으면 _MEIPASS 안에 있다
 DOC_ROOTS = [parse.ROOT / "00_마스터_현황", parse.ROOT / "01_portfolio", parse.ROOT / "02_applications"]
 MAX_BODY = 65536  # 한글 300줄을 한 번에 붙여넣어도 들어가도록
 
@@ -367,7 +368,7 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--port", type=int, default=int(os.environ.get("PORT", 4174)))
     ap.add_argument("--md", type=Path, help="다른 대시보드 md로 실행")
@@ -378,7 +379,7 @@ def main():
     ap.add_argument("--data-dir", type=Path, help="백업·처리 기록 폴더")
     ap.add_argument("--vault-name", help="옵시디언 볼트 이름")
     ap.add_argument("--static", type=Path, help="화면 파일 폴더(소개용 데모 화면 등). 기본은 static/")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
     if args.md:
         parse.DASHBOARD = args.md.resolve()
     if args.root or args.md:

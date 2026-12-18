@@ -22,6 +22,15 @@
 |---|---|
 | ![공고](docs/images/v3/02_공고.png) | ![서류](docs/images/v3/03_서류.png) |
 
+## 앱으로 쓰기 (macOS)
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install pywebview pyinstaller
+./build_app.sh        # dist/job-dashboard.app
+```
+
+처음 열면 취준 문서 폴더(`00_마스터_현황/대시보드.md`가 있는 곳)를 한 번 고릅니다. 설정과 기록은 `~/Library/Application Support/job-dashboard/`에 저장되고, 폴더를 바꾸려면 그 안의 `config.json`을 지우면 됩니다. 서명과 공증을 하지 않아서 다른 사람에게 나눠 줄 때는 처음 한 번 우클릭으로 열어야 합니다.
+
 ## 빠른 시작
 
 데모 데이터(지어낸 회사들)로 먼저 열어 볼 수 있습니다.

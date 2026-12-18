@@ -11,3 +11,7 @@ docs/images/v2/
 docs/images/v3/05_가이드.png
 docs/소개.md
 docs/소개_팔레트.md
+.venv/
+build/
+dist/
+*.spec
