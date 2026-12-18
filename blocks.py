@@ -17,6 +17,8 @@ import bank
 import posting
 
 MIN = 60
+# 경험 확정본은 이런 유형의 문항에 재료가 된다
+EXP_FOR = ("문제 해결", "직무 역량", "자발적으로 다른 방식", "목표 달성", "낯선 환경", "AI 도구 활용")
 EXPLICIT = re.compile(r"^<!--\s*block\s*:\s*(.*?)\s*-->\s*", re.S)
 HEAD = re.compile(r"^#{2,3}\s+(.+?)\s*$", re.M)
 SKIP_LINE = re.compile(r"^\s*(\*\*.+\*\*\s*(\(\s*\d[\d,]*\s*자\s*\))?\s*|글자\s*수\s*[:：].*|\|.*|[-*]{3,}|#+\s.*|>\s*.*)$")
@@ -28,6 +30,9 @@ def _files():
     master = root / "02_applications" / "마스터_자소서"
     if master.is_dir():
         out += [f for f in sorted(master.rglob("*.md")) if f.name != "문항유형_색인.md"]
+    exp = root / "01_portfolio" / "experiences" / "projects"
+    if exp.is_dir():  # 옵시디언에서 경험 확정본을 추가하면 다음에 열 때 바로 후보에 올라온다
+        out += [f for f in sorted(exp.glob("*/확정본/*.md")) if f.name != "README.md"]
     apps = root / "02_applications" / "공고별_지원"
     if apps.is_dir():
         for d in sorted(p for p in apps.iterdir() if p.is_dir()):
@@ -94,8 +99,18 @@ def scan(question: str = "") -> dict:
         rel = f.relative_to(root).as_posix()
         parts = f.relative_to(root).parts
         company = parts[2].split("_")[0] if len(parts) > 3 and parts[1] == "공고별_지원" else ""
-        for title, body in _sections(text):
-            q, items = _blocks_in_section(title, body)
+        is_exp = "확정본" in parts
+        if is_exp:
+            h1 = re.search(r"^#\s+(.+?)\s*$", text, re.M)
+            title0 = h1.group(1).strip() if h1 else f.stem
+            body0 = re.sub(r"^#\s.*$", "", text, count=1, flags=re.M)
+            body0 = re.sub(r"^#{2,3}\s+(.+?)\s*$", r"[\1]", body0, flags=re.M)
+            body0 = re.sub(r"^\s*[-*]\s+", "", body0, flags=re.M)
+            secs = [(title0, body0)]
+        else:
+            secs = list(_sections(text))
+        for title, body in secs:
+            q, items = ([""][0], [(("", "", ""), _clean(body))]) if is_exp else _blocks_in_section(title, body)
             for (typ, proj, name), para in items:
                 key = re.sub(r"\s+", "", para)
                 if not para or len(key) < 20 or key in seen:
@@ -104,13 +119,16 @@ def scan(question: str = "") -> dict:
                 label = name or (q if q else title)
                 project = proj or next((n for n in projects if n in para or n in rel), "")
                 kind = typ or bank.classify(q or f"{title} {para[:160]}")
+                if is_exp and kind == "기타":
+                    kind = "직무 역량 · 차별화 강점"
                 blocks.append({
                     "id": hashlib.sha1(f"{rel}|{title}|{key[:40]}".encode()).hexdigest()[:10],
                     "type": kind, "title": label, "project": project, "company": company,
-                    "source": rel, "text": para, "chars": _chars(para),
+                    "source": rel, "text": para, "chars": _chars(para), "kind": "경험" if is_exp else "문단",
                 })
     qtype = bank.classify(question) if question else ""
+    head = qtype.split(" · ")[0]
     for b in blocks:
-        b["match"] = bool(qtype) and b["type"].split(" · ")[0] == qtype.split(" · ")[0]
+        b["match"] = bool(qtype) and (b["type"].split(" · ")[0] == head or (b["kind"] == "경험" and head in EXP_FOR))
     blocks.sort(key=lambda b: (not b["match"], b["type"] == "기타", b["type"], b["source"], b["title"]))
     return {"blocks": blocks, "questionType": qtype}

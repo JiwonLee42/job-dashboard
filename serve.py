@@ -387,6 +387,8 @@ def main(argv=None):
         if new_root != parse.ROOT:  # 기본 구성이면 문서 허용 범위(3개 폴더)를 그대로 둔다
             parse.ROOT = new_root
             DOC_ROOTS[:] = [new_root]
+            intern.WORK_DIR = vault.default_dir("업무")  # 볼트 위치가 루트에 따라 달라지므로 다시 계산한다
+            study.STUDY_DIR = vault.default_dir("공부", "study-archive")
     if args.static:
         global STATIC
         STATIC = args.static.resolve()

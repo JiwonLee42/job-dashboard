@@ -348,3 +348,11 @@ body { font-size: var(--fs-sm); line-height: 1.55; font-variant-numeric: tabular
   .pd-view-area { min-height: 480px; }
   .pd-view-frame { min-height: 480px; }
 }
+
+/* 자소서 조립: 끌어서 담기·순서 바꾸기 */
+.es-item[draggable="true"] { cursor: grab; }
+.es-item.dragging { opacity: 0.45; }
+.es-picked { min-height: 72px; border-radius: 10px; transition: background 0.12s; }
+.es-picked.drop-on { background: color-mix(in srgb, #4150B8 8%, transparent); outline: 2px dashed #4150B8; outline-offset: 2px; }
+.es-sel.drop-before { box-shadow: 0 -3px 0 #4150B8; }
+.es-sel.drop-after { box-shadow: 0 3px 0 #4150B8; }
