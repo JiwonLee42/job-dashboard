@@ -41,6 +41,7 @@ import routine
 import plan
 import study
 import bank
+import blocks
 import vault
 import versions
 
@@ -64,6 +65,7 @@ QUERY_API = {
     "/api/versions/candidates": lambda q: versions.candidates(q.get("doc", "")),
     "/api/versions/history": lambda q: versions.history(q.get("doc", "")),
     "/api/posting/page": lambda q: plain.page(q.get("url", "")),
+    "/api/blocks": lambda q: blocks.scan(q.get("question", "")),
     "/api/versions/diff": lambda q: versions.diff(q.get("a", ""), q.get("b", "")),
     "/api/bank": lambda q: bank.build(parse.build()["postings"]),
 }
