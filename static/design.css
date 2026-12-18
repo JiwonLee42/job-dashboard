@@ -329,3 +329,22 @@ body { font-size: var(--fs-sm); line-height: 1.55; font-variant-numeric: tabular
 .es-rules-box summary { font-size: var(--fs-sm); color: var(--muted); cursor: pointer; }
 .es-rules { width: 100%; margin-top: var(--sp-2); font-size: var(--fs-sm); line-height: 1.6; resize: vertical; }
 @media (max-width: 760px) { .es-cols { grid-template-columns: 1fr; } }
+
+/* 좁은 화면: 표가 가로로 넘치지 않게 한 줄씩 쌓는다 */
+@media (max-width: 760px) {
+  .vt .tr, .tr.log { grid-template-columns: minmax(0, 1fr); gap: var(--sp-1); }
+  .vt .tr.head { display: none; }
+  .vt .tr.body > span:first-child { font-size: var(--fs-xs); font-weight: 600; color: var(--primary-text, #4150B8); }
+  .vt-uses { min-width: 0; }
+  .who-chip { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vt b, .tr.body b { overflow-wrap: anywhere; }
+}
+
+/* 좁은 화면의 같이 보기: 정보 위, 원문 아래로 쌓고 패널 전체를 스크롤한다 */
+@media (max-width: 900px) {
+  .pd-panel.split { display: block; overflow-y: auto; }
+  .pd-panel.split .pd-main { overflow: visible; }
+  .pd-view { min-height: 560px; }
+  .pd-view-area { min-height: 480px; }
+  .pd-view-frame { min-height: 480px; }
+}
