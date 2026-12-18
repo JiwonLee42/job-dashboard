@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""job-folio MCP 서버: Claude Code 같은 에이전트가 이 앱의 공고·마감·서류 버전을 도구로 쓰게 한다.
+"""job-dashboard MCP 서버: Claude Code 같은 에이전트가 이 앱의 공고·마감·서류 버전을 도구로 쓰게 한다.
 
 앱 서버가 꺼져 있어도 같은 파일을 직접 읽고 쓰므로 언제든 쓸 수 있다. 앱을 열면 바로 반영된다.
 AI 판단은 에이전트(그 사람의 Claude 로그인)가 하고, 이 서버는 저장과 조회만 한다. 그래서 API 키가 필요 없다.
 
 연결(한 번만):
-  claude mcp add job-folio -- python3 /경로/mcp_server.py --md <대시보드.md> --root <작업공간> --data-dir <데이터폴더>
+  claude mcp add job-dashboard -- python3 /경로/mcp_server.py --md <대시보드.md> --root <작업공간> --data-dir <데이터폴더>
 (설정 창의 '에이전트 연동'에 내 경로가 채워진 명령이 나온다.)
 
 표준 라이브러리만 쓰고, JSON-RPC 2.0 을 한 줄에 한 메시지씩 주고받는다(MCP stdio).
@@ -137,7 +137,7 @@ def handle(msg: dict):
     if method == "initialize":
         ver = (msg.get("params") or {}).get("protocolVersion") or "2024-11-05"
         return {"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": ver, "capabilities": {"tools": {}},
-                "serverInfo": {"name": "job-folio", "version": "1.0.0"},
+                "serverInfo": {"name": "job-dashboard", "version": "1.0.0"},
                 "instructions": "취업 공고·마감·서류 버전을 관리하는 앱의 도구다. 공고를 등록할 땐 본문을 읽고 확실한 사실만 채우고, 모르는 값은 비워라. 상태 변경·삭제는 사용자가 요청했을 때만 한다."}}
     if method == "tools/list":
         return {"jsonrpc": "2.0", "id": mid, "result": {"tools": TOOLS}}
@@ -174,7 +174,7 @@ def main():
         try:
             res = handle(msg)
         except Exception as e:
-            print(f"[job-folio-mcp] {type(e).__name__}: {e}", file=sys.stderr)
+            print(f"[job-dashboard-mcp] {type(e).__name__}: {e}", file=sys.stderr)
             res = {"jsonrpc": "2.0", "id": msg.get("id"), "error": {"code": -32603, "message": str(e)}} if msg.get("id") is not None else None
         if res is not None:
             sys.stdout.write(json.dumps(res, ensure_ascii=False) + "\n")

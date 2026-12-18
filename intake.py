@@ -115,7 +115,7 @@ def _run(job: dict, text: str):
 def _page_text(url: str) -> str:
     import re
     import urllib.request
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 job-folio"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 job-dashboard"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             raw = r.read(2_000_000).decode(r.headers.get_content_charset() or "utf-8", errors="replace")

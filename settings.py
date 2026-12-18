@@ -79,7 +79,7 @@ def public() -> dict:
 
 def mcp_command() -> str:
     here = Path(__file__).resolve().parent
-    parts = ["claude", "mcp", "add", "job-folio", "--", "python3", str(here / "mcp_server.py"),
+    parts = ["claude", "mcp", "add", "job-dashboard", "--", "python3", str(here / "mcp_server.py"),
              "--md", str(parse.DASHBOARD), "--root", str(parse.ROOT), "--data-dir", str(edit.DATA_DIR)]
     return " ".join(shlex.quote(x) for x in parts)
 

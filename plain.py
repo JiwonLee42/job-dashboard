@@ -18,7 +18,7 @@ class PlainError(Exception):
 
 
 def fetch(url: str) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 job-folio"})
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 job-dashboard"})
     try:
         with urllib.request.urlopen(req, timeout=20) as r:
             return r.read(2_000_000).decode(r.headers.get_content_charset() or "utf-8", errors="replace")
