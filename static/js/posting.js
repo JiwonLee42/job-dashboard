@@ -114,10 +114,10 @@ const Detail = (() => {
         section("공고 정보", null, d.info.length ? h("ul", { class: "pd-list" }, ...d.info.map((t) => h("li", null, t))) : null),
         d.fit.rows.length ? section("Fit 진단", null, d.fit.verdict ? h("p", { class: "pd-verdict" }, d.fit.verdict) : null,
           h("ul", { class: "pd-fitrows" }, ...d.fit.rows.map((r) => h("li", null, h("span", null, r.area), h("b", null, r.score), r.why ? h("small", null, r.why) : null)))) : null,
-        section("쓸 경험", d.experiences.length || null, d.experiences.length ? h("ul", { class: "pd-exp" }, ...d.experiences.map((x) => h("li", null, h("b", null, x.name), x.why ? h("span", null, x.why) : null))) : null),
+        section("내세울 프로젝트", d.experiences.length || null, d.experiences.length ? h("ul", { class: "pd-exp" }, ...d.experiences.map((x) => h("li", null, h("b", null, x.name), x.why ? h("span", null, x.why) : null))) : null),
         section("자소서 문항", d.questions.length || null, d.questions.length ? h("ol", { class: "pd-qs" }, ...d.questions.map((q) => h("li", null,
           h("p", null, q.question || q.title), h("small", null, [q.count && `${q.count}자 작성`, q.limit && `${q.limit}자 제한`].filter(Boolean).join(" / ") || "글자 수 미기록"),
-          h("button", { type: "button", class: "btn-sm pd-assemble", onclick: () => Essay.open(p, d, q) }, "문단 조립")))) : null,
+          h("button", { type: "button", class: "btn-sm pd-assemble", onclick: () => Essay.open(p, d, q) }, "자소서 쓰기")))) : null,
           d.questionsDoc ? (() => { const l = Job.docLink(d.questionsDoc); return h("a", { class: "pd-more", href: l.href, target: l.external ? "_blank" : null }, "문항 문서 열기"); })() : null),
         section("면접 예상 질문", d.interviewCount || null, d.interview.length ? h("ul", { class: "pd-list" }, ...d.interview.map((q) => h("li", null, q))) : null,
           d.interviewCount > d.interview.length ? h("p", { class: "pd-more-t" }, `외 ${d.interviewCount - d.interview.length}개`) : null,
@@ -139,7 +139,7 @@ const Detail = (() => {
     const panel = $("#pdPanel");
     const hasView = split && p.url;
     panel.classList.toggle("split", !!hasView);
-    panel.replaceChildren(h("div", { class: "pd-main" }, head(p, d), h("div", { class: "pd-body" }, ...body(p, d, err).flat().filter(Boolean))), hasView ? viewer(p) : null);
+    panel.replaceChildren(h("div", { class: "pd-main" }, head(p, d), h("div", { class: "pd-body" }, ...body(p, d, err).flat().filter(Boolean))), ...(hasView ? [viewer(p)] : []));
   }
 
   /* 넓은 화면의 목록에서는 화면을 덮지 않고 오른쪽에 붙여, 목록을 보며 공고를 바꿔 볼 수 있게 한다. */
@@ -160,7 +160,7 @@ const Detail = (() => {
   /* 현황 오른쪽 자리에 같은 내용을 그린다. */
   const SIDE = {
     todo: ["할 일", "전형 일정", "준비 체크리스트", "진행 상황"],
-    essay: ["자소서 문항", "쓸 경험", "면접 예상 질문"],
+    essay: ["자소서 문항", "내세울 프로젝트", "면접 예상 질문"],
     info: ["공고 정보", "Fit 진단", "제출 기록", "문서"],
   };
   const EMPTY = { todo: "남은 할 일이 없어요.", essay: "아직 정리한 문항이 없어요.", info: "아직 정리한 공고 정보가 없어요." };

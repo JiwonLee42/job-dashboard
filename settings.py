@@ -79,7 +79,7 @@ def public() -> dict:
         tails[pid] = {"hasKey": bool(k) or bool(p.get("nokey")), "tail": k[-4:] if k else "", "fromEnv": not s["api"]["keys"].get(pid) and bool(k)}
     presets = {pid: {k: v for k, v in p.items() if k not in ("env", "price")} for pid, p in PRESETS.items()}
     return {"provider": s["provider"], "autoDeep": s["autoDeep"], "claudeCode": bool(shutil.which("claude")), "codex": bool(codex_path()),
-            "mcp": mcp_command(), "presets": presets, "keys": tails, "api": {"preset": s["api"]["preset"], "base_url": s["api"]["base_url"], "model": s["api"]["model"]}}
+            "mcp": mcp_command(), "mcpCodex": mcp_command().replace("claude mcp add", "codex mcp add", 1), "presets": presets, "keys": tails, "api": {"preset": s["api"]["preset"], "base_url": s["api"]["base_url"], "model": s["api"]["model"]}}
 
 
 def codex_path() -> str:

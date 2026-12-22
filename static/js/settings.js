@@ -17,7 +17,7 @@ const Settings = (() => {
   const row = (label, sub, control, cls = "") => h("label", { class: `pf-row ${cls}` }, h("span", { class: "pf-label" }, label, sub ? h("small", null, sub) : null), control);
   const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast("명령을 복사했어요"); } catch (e) { toast("복사하지 못했어요", { error: true }); } };
 
-  async function open() {
+  async function open(page = "ai") {
     let s;
     try { s = await (await fetch("/api/settings")).json(); } catch (e) { toast("설정을 불러오지 못했어요", { error: true }); return; }
     let provider = s.provider;
@@ -64,8 +64,9 @@ const Settings = (() => {
       ["look", "화면", [group(null, themeRow)]],
       ["talk", "말로 시키기", [group("Claude Code",
         h("div", { class: "pf-block" }, h("p", null, "터미널에 한 번 붙여 넣으면 “이 공고 넣어 줘”처럼 말로 시킬 수 있어요."),
-          h("pre", null, s.mcp), h("button", { type: "button", class: "btn btn-sm", onclick: () => copy(s.mcp) }, "명령 복사")))]],
-      ["help", "도움말", [group(null, row("시작 체크리스트", "어디까지 했는지 확인해요",
+          h("pre", null, s.mcp), h("button", { type: "button", class: "btn btn-sm", onclick: () => copy(s.mcp) }, "명령 복사"))),
+        group("Codex", h("div", { class: "pf-block" }, h("pre", null, s.mcpCodex), h("button", { type: "button", class: "btn btn-sm", onclick: () => copy(s.mcpCodex) }, "명령 복사")))]],
+      ["help", "도움말", [group(null, row("사용 가이드", "어디까지 했는지 확인해요",
         h("button", { type: "button", class: "btn btn-sm", onclick: () => { d.close(); Guide.open(); } }, "열기")))]],
     ];
 
@@ -96,46 +97,58 @@ const Settings = (() => {
       } catch (e) { msg.textContent = e.message; }
     }
     d.addEventListener("close", () => d.remove());
-    document.body.append(d); pickPreset(a.preset, true); paint(); show("ai"); d.showModal();
+    document.body.append(d); pickPreset(a.preset, true); paint(); show(page); d.showModal();
   }
   return { open };
 })();
 
-/* 처음 열었을 때 보이는 시작 체크리스트. 장식 대신 실제 상태를 읽어서 어디까지 했는지 보여 준다.
-   (설정이나 ⌘K 의 "시작 가이드"로 다시 볼 수 있다) */
+/* 처음 열었을 때 보이는 사용 가이드. 세 단계를 그림으로 보여 주고, 이미 한 단계는 실제 상태를 읽어 표시한다.
+   (사이드바, 설정의 도움말, ⌘K 에서 다시 볼 수 있다) */
 const Guide = (() => {
   const KEY = "guideSeen";
   const getJson = async (u) => { try { return await (await fetch(u)).json(); } catch (e) { return null; } };
   const goTab = (name) => [...document.querySelectorAll("[role=tab]")].find((t) => t.textContent.trim() === name)?.click();
 
   async function state() {
-    const [intake, job, ver] = await Promise.all([getJson("/api/intake"), getJson("/api/job"), getJson("/api/versions")]);
-    const pv = intake && intake.provider;
+    const [job, ver, essays] = await Promise.all([getJson("/api/job"), getJson("/api/versions"), getJson("/api/blocks?question=")]);
     return {
-      ai: !!(pv && (pv.connected || pv.mode === "none")),
-      aiNote: pv ? (pv.mode === "none" ? "AI 없이 쓰는 중" : pv.connected ? pv.name : "") : "",
       posts: job && job.postings ? job.postings.length : 0,
+      blocks: Array.isArray(essays) ? essays.length : essays && essays.blocks ? essays.blocks.length : 0,
       saved: ver && ver.versions ? ver.versions.length : 0,
     };
   }
 
+  const bar = (w) => h("i", { class: "gd-bar", style: `width:${w}%` });
+  const art = (...kids) => h("div", { class: "gd-art", "aria-hidden": "true" }, ...kids);
+  const ART = {
+    post: () => art(h("div", { class: "gd-field" }, h("span", null, "공고 링크"), bar(52)), h("span", { class: "gd-arrow" }, "↓"),
+      h("div", { class: "gd-line" }, bar(52), h("em", null, "D-7"))),
+    essay: () => art(h("div", { class: "gd-pick" }, "지원 동기"), h("div", { class: "gd-pick" }, "문제 해결"),
+      h("div", { class: "gd-line" }, bar(70), h("em", null, "642 / 700"))),
+    docs: () => art(h("div", { class: "gd-ver on" }, h("b", null, "v2"), bar(58)), h("div", { class: "gd-ver" }, h("b", null, "v1"), bar(44)),
+      h("div", { class: "gd-steps" }, h("em", null, "서류"), h("span", null, "›"), h("em", { class: "off" }, "면접"), h("span", null, "›"), h("em", { class: "off" }, "최종"))),
+  };
+
   async function open() {
     localStorage.setItem(KEY, "1");
     const s = await state();
-    const rows = [
-      { done: s.ai, title: "공고를 읽을 방법 고르기", text: s.ai ? s.aiNote : "API 키, Claude Code, AI 없이 중에서 골라요. 나중에 바꿀 수 있어요.", act: "설정 열기", go: () => Settings.open() },
-      { done: s.posts > 0, title: "공고 하나 넣어 보기", text: s.posts > 0 ? `${s.posts}건 등록됨` : "링크나 본문을 붙여 넣으면 회사, 직무, 마감일을 채워요.", act: "공고 넣기", go: () => Focus.openIntake() },
-      { done: s.saved > 0, title: "서류 버전 하나 남기기", text: s.saved > 0 ? `${s.saved}개 기록됨` : "이력서를 고치기 전에 지금 상태를 메모와 함께 저장해요.", act: "서류 보기", go: () => goTab("서류") },
+    let d;
+    const close = (then) => () => { d.close(); then(); };
+    const steps = [
+      { art: "post", done: s.posts, title: "공고 넣기", text: "링크나 본문을 붙여 넣으면 회사와 마감일을 읽어요.", note: `${s.posts}건 등록됨` },
+      { art: "essay", done: s.blocks, title: "자소서 쓰기", text: "써 둔 문단을 끌어다 놓고 글자 수를 맞춰요.", note: `문단 ${s.blocks}개 있음` },
+      { art: "docs", done: s.saved, title: "제출본 남기기", text: "공고마다 낸 문서와 전형 일정이 남아요.", note: `버전 ${s.saved}개 기록됨` },
     ];
-    const doneN = rows.filter((r) => r.done).length;
-    const d = h("dialog", { class: "dlg dlg-guide" },
-      h("div", { class: "gd-head" }, h("h2", null, "시작 체크리스트"), h("span", { class: "gd-count" }, `${doneN} / ${rows.length}`)),
-      h("p", { class: "gd-sub" }, "세 가지만 해 두면 마감 알림과 서류 기록이 돌아가요."),
-      h("ol", { class: "gd-list" }, ...rows.map((r) => h("li", { class: "gd-row" + (r.done ? " done" : "") },
-        h("span", { class: "gd-mark", "aria-hidden": "true" }, r.done ? "✓" : ""),
-        h("div", { class: "gd-body" }, h("b", null, r.title), h("small", null, r.text)),
-        h("button", { type: "button", class: "btn btn-sm" + (r.done ? "" : " btn-primary"), onclick: () => { d.close(); r.go(); } }, r.act)))),
-      h("div", { class: "dlg-actions" }, h("button", { type: "button", class: "btn", onclick: () => d.close() }, "닫기")));
+    d = h("dialog", { class: "dlg dlg-guide", "aria-label": "사용 가이드" },
+      h("button", { type: "button", class: "pf-close gd-x", "aria-label": "닫기", onclick: () => d.close() }, "✕"),
+      h("h2", null, "공고부터 제출본까지, 여기서 챙겨요"),
+      h("p", { class: "gd-sub" }, "세 단계면 마감일과 낸 서류를 놓치지 않아요."),
+      h("ol", { class: "gd-cards" }, ...steps.map((r, i) => h("li", null, ART[r.art](),
+        h("b", null, h("span", { class: "gd-num" }, `${i + 1}`), r.title), h("p", null, r.text), r.done ? h("small", null, `✓ ${r.note}`) : null))),
+      h("div", { class: "gd-actions" },
+        h("button", { type: "button", class: "btn btn-primary", onclick: close(() => Focus.openIntake()) }, "공고 넣기"),
+        h("button", { type: "button", class: "btn", onclick: close(() => goTab("서류")) }, "서류 보기")),
+      h("button", { type: "button", class: "btn-link", onclick: close(() => Settings.open("talk")) }, "Claude Code나 Codex에 MCP 연결하기"));
     d.addEventListener("close", () => d.remove());
     document.body.append(d); d.showModal();
   }

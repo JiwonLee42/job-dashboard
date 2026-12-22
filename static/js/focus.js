@@ -143,7 +143,7 @@ const Focus = (() => {
       { tag: "명령", title: "다크 · 라이트 전환", sub: "", keys: "D", go: () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark") },
       { tag: "명령", title: "공고 직접 추가", sub: "회사·마감일을 직접 입력", keys: "A", go: () => Manual.open() },
       { tag: "명령", title: "설정", sub: "공고 넣기 AI 연결 (Claude Code · API)", keys: "S", go: () => Settings.open() },
-      { tag: "도움", title: "시작 체크리스트", sub: "어디까지 했는지 보기", go: () => Guide.open() },
+      { tag: "도움", title: "사용 가이드", sub: "어디까지 했는지 보기", go: () => Guide.open() },
       { tag: "도움", title: "단축키 보기", sub: "", keys: "?", go: help },
     ];
   }

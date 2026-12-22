@@ -213,9 +213,10 @@ const Essay = (() => {
       return true;
     }
 
-    const dlg = h("dialog", { class: "dlg-essay", "aria-label": `${p.company} 자소서 조립` },
+    const dlg = h("dialog", { class: "dlg-essay", "aria-label": `${p.company} 자소서 쓰기` },
       h("header", { class: "es-head" }, h("h2", null, p.company), tabsBox, h("button", { type: "button", class: "es-close", "aria-label": "닫기", onclick: () => dlg.close() }, icon(IC.x))),
       qText,
+      h("p", { class: "es-guide" }, "왼쪽 문단을 끌어서 오른쪽에 놓아 보세요. 눌러도 담기고, 담은 문단은 ⠿를 끌어 순서를 바꿔요."),
       h("div", { class: "es-work" },
         h("section", { class: "es-left", "aria-label": "내 문단" }, search, filters, list),
         h("section", { class: "es-right", "aria-label": "이어진 글" }, h("div", { class: "es-bar" }, meter, views), paper, ruleBox, foot)));
