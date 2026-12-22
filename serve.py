@@ -72,6 +72,7 @@ QUERY_API = {
     "/api/versions/candidates": lambda q: versions.candidates(q.get("doc", "")),
     "/api/versions/history": lambda q: versions.history(q.get("doc", "")),
     "/api/posting/page": lambda q: plain.page(q.get("url", "")),
+    "/api/docs/list": lambda q: versions.viewables(q.get("doc", "")),
     "/api/blocks": lambda q: blocks.scan(q.get("question", "")),
     "/api/versions/diff": lambda q: versions.diff(q.get("a", ""), q.get("b", "")),
     "/api/bank": lambda q: bank.build(parse.build()["postings"]),
@@ -239,6 +240,7 @@ def _routine_toggle(b):
 
 
 POST_API = {
+    "/api/docs/open": lambda b: versions.open_file(str(b.get("path", ""))),
     "/api/posting/parse": lambda b: plain.parse(str(b.get("text", ""))),
     "/api/posting/add": lambda b: {"posting": store.add({k: b.get(k) for k in ("company", "role", "deadline_date", "deadline_time", "rolling", "employment", "location", "stack", "summary", "next", "url") if k in b})},
     "/api/settings/save": settings.save,
@@ -301,6 +303,15 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(exc.status, {"error": str(exc)})
             except Exception as exc:
                 return self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
+
+        if url.path == "/api/docs/file":
+            try:
+                target = versions.viewable(parse_qs(url.query).get("p", [""])[0])
+            except versions.VersionError as exc:
+                return self._json(exc.status, {"error": str(exc)})
+            # HTML 문서도 글자로만 보낸다(안의 스크립트가 앱 화면에서 돌지 않게)
+            ctype = "application/pdf" if target.suffix.lower() == ".pdf" else "text/plain; charset=utf-8"
+            return self._send(200, target.read_bytes(), ctype)
 
         if url.path == "/api/posting":
             try:

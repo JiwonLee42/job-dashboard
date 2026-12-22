@@ -5,12 +5,15 @@
 """
 import difflib
 import hashlib
+import os
 import re
 import shutil
+import subprocess
 import unicodedata
 from datetime import date, datetime
 from pathlib import Path
 
+import osinfo
 import parse
 
 KINDS = {
@@ -114,6 +117,38 @@ def candidates(doc_rel: str) -> dict:
     """제출 창에 보여 줄 후보: 이 공고 폴더의 맞춤본 + 기본본."""
     folder = _posting_folder(doc_rel)
     return {"folder": _rel(folder), "tailored": _tailored(folder), "bases": _bases(), "today": date.today().isoformat()}
+
+
+def viewables(doc_rel: str) -> dict:
+    """공고 상세 옆에 띄울 이력서·포트폴리오. 이 공고 맞춤본이 먼저, 그다음 기본본."""
+    try:
+        tailored = _tailored(_posting_folder(doc_rel))
+    except VersionError:
+        tailored = []
+    found = [dict(f, mine=True) for f in tailored] + [dict(f, mine=False) for f in _bases()]
+    return {kind: [f for f in found if f["kind"] == kind] for kind in ("resume", "portfolio")}
+
+
+def viewable(rel: str) -> Path:
+    """옆 미리보기가 열 수 있는 파일인지 확인한다: 기본본이거나 공고 폴더의 이력서·포트폴리오만."""
+    p = _inside(rel)
+    if nfc(rel) in [nfc(b) for b in BASES]:
+        return p
+    if _apps().resolve() in p.parents and p.suffix.lower() in DOC_EXT and kind_of(p.name) in ("resume", "portfolio"):
+        return p
+    raise VersionError(404, "열 수 없는 파일입니다")
+
+
+def open_file(rel: str) -> dict:
+    """워드·한글 파일처럼 화면에 못 띄우는 것은 컴퓨터의 기본 프로그램으로 연다."""
+    p = viewable(rel)
+    if p.suffix.lower() not in DOC_EXT:
+        raise VersionError(400, "열 수 없는 파일입니다")
+    if osinfo.WINDOWS:
+        os.startfile(p)
+    else:
+        subprocess.run(["open", str(p)], check=False)
+    return {"message": "파일을 열었어요"}
 
 
 def snapshot(doc_rel: str, files: dict, tailor: str, day: str = "") -> dict:

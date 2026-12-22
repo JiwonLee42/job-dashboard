@@ -3,7 +3,7 @@
    굵은 글씨는 회사 이름과 고른 항목에만 쓰고, 나머지 위계는 크기와 색으로 만든다. */
 
 :root {
-  --sans: "Wanted Sans Variable", "Wanted Sans", "Pretendard Variable", Pretendard, -apple-system, "Apple SD Gothic Neo", sans-serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   --z-bg: #f1fafe; --z-ink: #071e30; --z-ink2: #2f5470; --z-mute: #8fb0c6;
   --z-indigo: #0868b3; --z-blue: #55b9f3; --z-cyan: #3fb3c8; --z-sky: #9ad4f5;
 
@@ -407,4 +407,19 @@ body.pd-dock #rows .tr { grid-template-columns: minmax(0, 1fr) 148px 164px; }
   #rows .tr.body { display: grid; grid-template-columns: minmax(0, 1fr) auto 36px; grid-template-areas: "who doc act" "due doc act"; gap: 4px 12px; padding-block: 12px; }
   #rows .tr.body > .who { grid-area: who; } #rows .tr.body > .due { grid-area: due; display: flex; gap: 8px; align-items: center; }
   #rows .tr.body > .doc { grid-area: doc; } #rows .tr.body > .act { grid-area: act; } #rows .tr.body > .next { display: none; }
+}
+
+/* 공고 상세 옆 서류 미리보기 */
+.pd-view-pick { margin-right: auto; min-width: 0; max-width: 60%; font: inherit; font-size: 13px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
+.pd-doc { padding: 20px 24px 40px; line-height: 1.75; word-break: keep-all; overflow-wrap: anywhere; }
+.pd-doc h3 { margin: 22px 0 6px; font-size: 16px; color: var(--title); }
+.pd-doc h4 { margin: 16px 0 4px; font-size: 14px; color: var(--title); }
+.pd-doc h3:first-child { margin-top: 0; }
+.pd-doc p { margin: 4px 0; font-size: 14px; }
+.pd-doc ul { margin: 4px 0; padding-left: 18px; font-size: 14px; }
+/* 좁은 창에서는 옆에 두지 않고 상세를 덮는다 */
+@media (max-width: 900px) {
+  .pd-panel.split { position: fixed; display: block; }
+  .pd-panel.split .pd-view { position: absolute; z-index: 10; inset: 0; min-height: 0; border: 0; }
+  .pd-panel.split .pd-view-area, .pd-panel.split .pd-view-frame { min-height: 0; }
 }

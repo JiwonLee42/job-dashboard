@@ -1,7 +1,7 @@
 /* 공고 상세: 공고 하나에 걸린 할 일·공고 정보·Fit·쓴 경험·자소서 문항·면접 질문·제출 기록·문서를 오른쪽 패널 한 곳에 모은다.
    원본은 대시보드.md(공고 행)와 공고 폴더의 문서(/api/posting). 읽기만 한다. */
 const Detail = (() => {
-  let current = null, lastFocus = null, split = false;
+  let current = null, lastFocus = null, side = null; // side: 옆에 띄운 것(page, resume, portfolio)
   const cache = new Map(), pages = new Map();
 
   const fitOf = (p, d) => (d && d.fit && d.fit.score) || (() => { const m = /Fit\s*(?:약\s*)?(\d{2,3})/.exec(`${p.analysis || ""} ${p.next || ""} ${p.note || ""}`); return m ? Number(m[1]) : null; })();
@@ -33,7 +33,8 @@ const Detail = (() => {
   function head(p, d) {
     const fit = fitOf(p, d);
     const links = [
-      p.url && h("button", { type: "button", class: "btn-sm" + (split ? " on" : ""), onclick: toggleSplit }, split ? "같이 보기 닫기" : "공고 페이지와 같이 보기"),
+      ...[p.url && ["page", "공고 원문"], ["resume", "이력서"], ["portfolio", "포트폴리오"]].filter(Boolean).map(([k, label]) =>
+        h("button", { type: "button", class: "btn-sm" + (side === k ? " on" : ""), "aria-pressed": String(side === k), onclick: () => show(side === k ? null : k) }, label)),
       p.url && h("a", { class: "btn-sm", href: p.url, target: "_blank", rel: "noopener noreferrer" }, "새 탭에서 열기"),
       !p.doc && h("button", { type: "button", class: "btn-sm", title: "직무분석·지원전략 문서를 만들어요(Claude Code, 몇 분)", onclick: () => Intake.deep(p) }, "Claude Code로 깊게 분석"),
       p.doc && (() => { const l = Job.docLink(p.doc); return h("a", { class: "btn-sm", href: l.href, target: l.external ? "_blank" : null, rel: l.external ? "noopener" : null }, "분석 문서 열기"); })(),
@@ -93,8 +94,64 @@ const Detail = (() => {
     return box;
   }
 
-  function toggleSplit() {
-    split = !split;
+  const KINDS = { resume: "이력서", portfolio: "포트폴리오" };
+
+  /* 마크다운은 제목·목록·문단만 살려 읽기 좋게 보여 준다. 글자로만 넣으므로 문서 안 태그는 실행되지 않는다. */
+  function readable(text) {
+    const out = h("div", { class: "pd-doc" });
+    let list = null;
+    for (const raw of text.replace(/^---\n[\s\S]*?\n---\n/, "").split("\n")) {
+      const line = raw.replace(/\*\*|`|<!--.*?-->/g, "").replace(/\[\[(?:[^\]|]*\|)?([^\]]*)\]\]/g, "$1").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").trim();
+      const head = /^(#{1,6})\s+(.*)/.exec(line), item = /^(?:[-*+]|\d+\.)\s+(.*)/.exec(line);
+      if (item) { if (!list) out.append((list = h("ul"))); list.append(h("li", null, item[1])); continue; }
+      list = null;
+      if (!line || /^\|?[\s:|-]+$/.test(line)) continue;
+      if (head) out.append(h(head[1].length < 3 ? "h3" : "h4", null, head[2]));
+      else if (line.startsWith("|")) out.append(h("p", null, line.split("|").map((c) => c.trim()).filter(Boolean).join("  ·  ")));
+      else out.append(h("p", null, line.replace(/^>\s?/, "")));
+    }
+    return out;
+  }
+
+  /* 오른쪽에 이력서나 포트폴리오를 띄운다. 한 번에 파일 하나. */
+  function docViewer(p, kind) {
+    const box = h("section", { class: "pd-view", "aria-label": KINDS[kind] });
+    const pick = h("select", { class: "pd-view-pick", "aria-label": `${KINDS[kind]} 파일` });
+    const open = h("button", { type: "button", class: "btn-sm", hidden: true }, "파일 열기");
+    const area = h("div", { class: "pd-view-area" }, h("p", { class: "pd-view-note" }, "불러오는 중…"));
+    box.append(h("div", { class: "pd-view-bar" }, h("b", null, KINDS[kind]), pick, open,
+      h("button", { type: "button", class: "btn-sm", onclick: () => show(null) }, "닫기")), area);
+    const note = (text) => area.replaceChildren(h("p", { class: "pd-view-note" }, text));
+    async function load(f) {
+      const url = `/api/docs/file?p=${encodeURIComponent(f.path)}`;
+      open.hidden = false;
+      open.onclick = async () => { try { await api("/api/docs/open", { path: f.path }); } catch (e) { toast(e.message, { error: true }); } };
+      if (f.ext === ".pdf") return area.replaceChildren(h("iframe", { class: "pd-view-frame", src: url, title: `${KINDS[kind]} 미리보기` }));
+      if (!f.text) return note("이 형식은 화면에서 보여 줄 수 없어요. 파일 열기를 눌러 주세요");
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error();
+        area.replaceChildren(readable(await res.text()));
+      } catch (e) { note("파일을 읽지 못했어요"); }
+    }
+    (async () => {
+      let files;
+      try {
+        const res = await fetch(`/api/docs/list?doc=${encodeURIComponent(p.doc || "")}`);
+        files = (await res.json())[kind] || [];
+        if (!res.ok) throw new Error();
+      } catch (e) { pick.hidden = true; return note("서류 목록을 읽지 못했어요"); }
+      if (!files.length) { pick.hidden = true; return note(`아직 ${KINDS[kind]} 파일이 없어요`); }
+      pick.append(...files.map((f, i) => h("option", { value: String(i) },
+        `${f.mine ? "이 공고용" : "기본"} · ${f.name.replace(/\.(md|txt|pdf|docx?|hwp|html)$/i, "").replace(/_/g, " ")}`)));
+      pick.onchange = () => load(files[Number(pick.value)]);
+      load(files[0]);
+    })();
+    return box;
+  }
+
+  function show(kind) {
+    side = kind;
     setDock();
     if (current) paint(current, current.doc ? cache.get(current.doc) || null : null);
   }
@@ -137,9 +194,9 @@ const Detail = (() => {
 
   function paint(p, d, err) {
     const panel = $("#pdPanel");
-    const hasView = split && p.url;
-    panel.classList.toggle("split", !!hasView);
-    panel.replaceChildren(h("div", { class: "pd-main" }, head(p, d), h("div", { class: "pd-body" }, ...body(p, d, err).flat().filter(Boolean))), ...(hasView ? [viewer(p)] : []));
+    const view = side === "page" ? (p.url ? viewer(p) : null) : side ? docViewer(p, side) : null;
+    panel.classList.toggle("split", !!view);
+    panel.replaceChildren(h("div", { class: "pd-main" }, head(p, d), h("div", { class: "pd-body" }, ...body(p, d, err).flat().filter(Boolean))), ...(view ? [view] : []));
   }
 
   /* 상세는 언제나 가운데 창이다. */
@@ -188,7 +245,7 @@ const Detail = (() => {
   async function open(p, opts = {}) {
     if (!p) return;
     current = p;
-    split = !!opts.split && !!p.url;
+    side = opts.split && p.url ? "page" : null;
     lastFocus = document.activeElement;
     const root = $("#pd");
     root.hidden = false;
@@ -212,7 +269,7 @@ const Detail = (() => {
 
   function close() {
     if (!current) return;
-    current = null; split = false;
+    current = null; side = null;
     $("#pdPanel").classList.remove("split");
     $("#pd").hidden = true;
     document.body.classList.remove("pd-open", "pd-dock");
