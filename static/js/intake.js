@@ -2,7 +2,7 @@
 /* 공고 넣기(AI): 내 LLM(지금은 이 컴퓨터의 Claude Code)으로 job-application-intake 스킬을 돌리고 진행 상황을 보여 준다. */
 
 const Intake = (() => {
-  let timer = null, mode = "claude-code";
+  let timer = null, mode = "claude-code", connected = true;
 
   const fmtSec = (s) => (s < 60 ? `${Math.round(s)}초` : `${Math.floor(s / 60)}분 ${Math.round(s % 60)}초`);
 
@@ -25,7 +25,7 @@ const Intake = (() => {
       else box.replaceChildren(Markdown.render(job.result || ""));
     }
     $("#intakeBtn").disabled = job.status === "running";
-    $("#intakeBtn").replaceChildren(...(job.status === "running" ? [h("span", { class: "spinner", "aria-hidden": "true" }), "분석 중"] : ["AI로 분석해서 추가"]));
+    $("#intakeBtn").replaceChildren(...(job.status === "running" ? [h("span", { class: "spinner", "aria-hidden": "true" }), "분석 중"] : ["분석하기"]));
   }
 
   async function poll(id) {
@@ -36,7 +36,10 @@ const Intake = (() => {
       if (job.status === "running") { timer = setTimeout(() => poll(id), 2000); return; }
       if (job.status === "done") {
         $("#intakeText").value = "";
+        const before = new Set(Job.postings().map((p) => p.id));
         await App.reload("job");
+        const added = Job.postings().find((p) => !before.has(p.id));
+        if (added) Focus.select(added); // 방금 넣은 공고를 옆에 바로 띄운다
         toast("공고를 분석해서 대시보드에 추가했습니다");
       } else toast(job.error || "분석에 실패했습니다", { error: true });
     } catch (e) { toast(e.message, { error: true }); $("#intakeBtn").disabled = false; }
@@ -46,6 +49,7 @@ const Intake = (() => {
     e.preventDefault();
     const text = $("#intakeText").value.trim();
     if (!text) { $("#intakeText").focus(); return; }
+    if (!connected) { toast("AI를 먼저 연결해 주세요. 연결 없이 쓰려면 직접 입력을 누르면 돼요."); Settings.open(); return; }
     if (mode === "none") {
       $("#intakeBtn").disabled = true;
       try { const r = await api("/api/posting/parse", { text }); $("#intakeText").value = ""; Manual.open(r); }
@@ -66,16 +70,23 @@ const Intake = (() => {
     mode = p.mode || "claude-code";
     const u = p.usage && p.usage.calls ? ` · 이번 달 ${p.usage.calls}건, ${p.usage.usd != null ? `약 $${p.usage.usd}` : `${p.usage.tokens.toLocaleString()}토큰`}` : "";
     $("#intakeSub").textContent = p.connected
-      ? (mode === "none" ? "공고 링크나 본문을 넣으면 회사·마감을 읽어 확인 창을 띄워요. AI는 쓰지 않아요."
-        : mode === "api" ? `공고 링크나 JD 원문을 넣으면 마감·회사·직무를 뽑아 바로 추가합니다. 연결된 AI: ${p.name}${u}`
-        : `공고 링크나 JD 원문을 넣으면 AI가 직무분석·지원전략을 만들고 대시보드에 추가합니다. 연결된 AI: ${p.name}`)
-      : `AI가 연결되지 않았습니다. ${p.detail}`;
-    $("#intakeBtn").disabled = !p.connected;
+      ? (mode === "none" ? "회사와 마감일을 읽어 확인 창을 띄워요."
+        : mode === "api" ? `회사, 직무, 마감일을 뽑아 바로 추가해요${u}`
+        : "직무분석과 지원전략까지 만들어요. 보통 2~5분 걸려요.")
+      : "AI를 연결하면 붙여넣은 공고를 바로 분석해요.";
+    const ai = $("#intakeAi");
+    ai.classList.toggle("on", !!p.connected && mode !== "none");
+    ai.querySelector("span").textContent = !p.connected ? "AI 연결하기" : mode === "none" ? "AI 없이 쓰는 중" : p.name;
+    connected = !!p.connected; // 연결 전에도 버튼은 살려 두고, 누르면 설정으로 안내한다
     return s;
   }
 
   async function init() {
     $("#intakeForm").addEventListener("submit", submit);
+    $("#intakeAi").addEventListener("click", () => Settings.open());
+    $("#intakeManual").addEventListener("click", () => Manual.open());
+    const ta = $("#intakeText"), grow = () => { ta.style.height = "auto"; ta.style.height = `${Math.min(ta.scrollHeight, 260)}px`; };
+    ta.addEventListener("input", grow);
     $("#intakeText").addEventListener("keydown", (e) => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") submit(e); });
     try {
       const s = await refresh();

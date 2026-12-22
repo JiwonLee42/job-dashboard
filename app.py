@@ -90,6 +90,8 @@ def _free_port() -> int:
 
 
 def main():
+    # Finder에서 열면 셸 PATH가 없어 claude 명령을 못 찾는다
+    os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", ""), str(Path.home() / ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin"])
     root = _root()
     data = SUPPORT / "data"
     data.mkdir(parents=True, exist_ok=True)

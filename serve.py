@@ -29,6 +29,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import edit
+import essay
 import intake
 import plain
 import llm
@@ -240,6 +241,7 @@ POST_API = {
     "/api/versions/save": lambda b: versions.save_version(str(b.get("doc", "")), str(b.get("note", ""))),
     "/api/versions/restore": lambda b: versions.restore(str(b.get("doc", "")), str(b.get("file", ""))),
     "/api/status": _status, "/api/submit": _submit,
+    "/api/essay/get": essay.get, "/api/essay/save": essay.save, "/api/essay/start": essay.start,
     "/api/intake/start": intake.start,
     "/api/intake/status": lambda b: intake.status(str(b["id"])),
     "/api/plan/toggle": _plan_toggle, "/api/plan/add": _plan_add, "/api/plan/remove": _plan_remove,
@@ -342,7 +344,7 @@ class Handler(BaseHTTPRequestHandler):
             result = route(body)
         except (ValueError, KeyError, TypeError):
             return self._json(400, {"ok": False, "error": "요청 형식이 올바르지 않습니다"})
-        except (edit.EditError, plan.PlanError, routine.RoutineError, intake.IntakeError, versions.VersionError, settings.SettingsError, store.StoreError, llm.LLMError, plain.PlainError) as exc:
+        except (edit.EditError, plan.PlanError, routine.RoutineError, intake.IntakeError, essay.EssayError, versions.VersionError, settings.SettingsError, store.StoreError, llm.LLMError, plain.PlainError) as exc:
             return self._json(exc.status, {"ok": False, "error": str(exc)})
         except OSError as exc:
             return self._json(500, {"ok": False, "error": f"파일을 쓰지 못했습니다: {exc}"})

@@ -121,6 +121,8 @@ const themeChoice = () => document.documentElement.dataset.theme || "system";
 function paintTheme() {
   const c = themeChoice(), dark = c === "dark" || (c === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   $("#themeBtn").setAttribute("aria-label", `${THEME_LABEL[c]} · 눌러서 테마 고르기 (지금 ${dark ? "다크모드" : "라이트모드"})`);
+  $("#navTheme span").textContent = dark ? "밝게" : "어둡게";
+  $("#navTheme").onclick = () => setTheme(dark ? "light" : "dark");
   $("#themeIcon use").setAttribute("href", dark ? "#i-moon" : "#i-sun");
   $$("[data-theme-set]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.themeSet === c)));
 }
@@ -163,17 +165,22 @@ function applyRoute() {
   lastHash = location.hash;
   currentRoute = route;
   $$(".page").forEach((p) => { p.hidden = p.dataset.page !== route; });
-  $$(".nav-item").forEach((a) => { const on = a.dataset.route === route; a.classList.toggle("active", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
+  $$(".nav-item").forEach((a) => { const on = a.dataset.route === route && (!a.dataset.jobtab || typeof Job === "undefined" || a.dataset.jobtab === Job.tab()); a.classList.toggle("active", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
   $("#pageTitle").textContent = TITLES[route];
   document.title = `${route === "home" ? "홈" : TITLES[route]} · 커리어보드`;
   document.body.classList.remove("nav-open");
   $("#menuBtn").setAttribute("aria-expanded", "false");
   if (Pages[route] && Pages[route].show) Pages[route].show(changed);
-  if (anchor) {
+  const JOB_TABS = ["now", "posts", "docs", "report"];
+  if (route === "job" && JOB_TABS.includes(anchor)) {
+    if (changed || hashChanged) { Job.setTab(anchor); window.scrollTo({ top: 0, behavior: "auto" }); }
+  } else if (anchor) {
     if (changed || hashChanged) {
       const el = document.getElementById(anchor === "top" ? "page-job" : anchor);
       const tab = el && el.closest("[data-tab]");
       if (tab && typeof Job !== "undefined") Job.setTab(tab.dataset.tab);
+      const seg = el && el.closest(".dk-pane");
+      if (seg && typeof Focus !== "undefined") Focus.showSeg(seg.dataset.seg);
       if (el) requestAnimationFrame(() => el.scrollIntoView({ behavior: "auto", block: "start" }));
     }
   } else if (changed) {

@@ -1,5 +1,5 @@
-/* 현황 첫 화면의 "오늘" 카드, 명령 목록(⌘K), 단축키.
-   원칙: 가장 중요한 것(가장 가까운 마감)을 제일 크게, 나머지는 작게, 공고 넣기는 필요할 때만 연다. */
+/* 현황 작업대(왼쪽: 공고 넣기와 목록, 오른쪽: 고른 공고), 명령 목록(⌘K), 단축키.
+   원칙: 공고 넣기가 제일 먼저 보이고, 목록에서 고르면 화면을 옮기지 않고 옆에서 바로 본다. */
 const Focus = (() => {
   const day = () => iso(state.now);
 
@@ -11,92 +11,121 @@ const Focus = (() => {
     return { big: `D-${Math.ceil(ms / 864e5)}`, small: `${mdw(parseDate(p.deadline.date))}${p.deadline.time ? ` ${p.deadline.time}` : ""}` };
   }
 
-  function ensureRoot() {
-    let r = $("#focus");
-    if (!r) {
-      r = h("section", { id: "focus", class: "fo", "data-tab": "now", "aria-label": "오늘" });
-      $("#jobTabs").after(r);
-    }
-    const tab = ($("#jobTabs [aria-selected=true]") || {}).dataset;
-    r.classList.toggle("tab-off", !!tab && tab.tab !== "now");
-    return r;
+  function openIntake() {
+    if (!/^#\/job/.test(location.hash)) location.hash = "#/job";
+    Job.setTab("now");
+    window.scrollTo({ top: 0 });
+    setTimeout(() => $("#intakeText").focus(), 60);
   }
 
-  function openIntake() {
-    Job.setTab("now");
-    const card = $("#intake");
-    card.dataset.collapsed = "false";
-    card.scrollIntoView({ block: "center", behavior: "smooth" });
-    setTimeout(() => $("#intakeText").focus(), 150);
+  /* ---------- 왼쪽: 공고 · 마감 일정 · 할 일 · 전형 중 하나만 보여 준다 ---------- */
+  const SEGS = ["posts", "schedule", "todo", "process"];
+  let seg = "posts", filter = "open", picked = null;
+
+  function showSeg(name) {
+    seg = SEGS.includes(name) ? name : "posts";
+    $$("#deskSegs [role=tab]").forEach((b) => { const on = b.dataset.seg === seg; b.setAttribute("aria-selected", String(on)); b.tabIndex = on ? 0 : -1; });
+    $$(".dk-pane").forEach((el) => { el.hidden = el.dataset.seg !== seg; });
+    if (seg === "schedule") window.dispatchEvent(new Event("resize")); // 숨어 있던 눈금자의 선을 다시 잰다
+  }
+  $("#deskSegs").addEventListener("click", (e) => { const b = e.target.closest("[role=tab]"); if (b) showSeg(b.dataset.seg); });
+  $("#deskSegs").addEventListener("keydown", (e) => {
+    if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    showSeg(SEGS[(SEGS.indexOf(seg) + (e.key === "ArrowRight" ? 1 : SEGS.length - 1)) % SEGS.length]);
+    $("#deskSegs [aria-selected=true]").focus();
+  });
+
+  const endOf = (p) => { const e = Job.deadlineEnd(p); return e ? e.getTime() : Infinity; };
+  const isOpen = (p) => p._stage === "todo" || p._stage === "drafting";
+  const FILTERS = [
+    { id: "open", label: "지원 가능", hit: isOpen },
+    { id: "soon", label: "3일 안에 마감", hit: (p) => isOpen(p) && endOf(p) !== Infinity && endOf(p) > state.now && dayDiff(new Date(endOf(p)), state.now) <= 3 },
+    { id: "wait", label: "결과 대기", hit: (p) => p._stage === "submitted" },
+    { id: "check", label: "마감 지남", hit: (p) => p._stage === "lapsed" },
+  ];
+  const listOf = (id) => Job.postings().filter((p) => p._stage !== Job.DROPPED && FILTERS.find((f) => f.id === id).hit(p)).sort((a, b) => endOf(a) - endOf(b));
+
+  function dday(p) {
+    if (p._stage === "submitted") return "제출";
+    if (p._stage === "lapsed") return "지남";
+    if (endOf(p) === Infinity) return p.deadline.kind === "rolling" ? "상시" : "미정";
+    const n = dayDiff(new Date(endOf(p)), state.now);
+    return n <= 0 ? "오늘" : `D-${n}`;
+  }
+
+  function paintList() {
+    const items = listOf(filter), box = $("#deskPosts");
+    box.replaceChildren(
+      h("div", { class: "dk-filters", role: "group", "aria-label": "공고 거르기" }, ...FILTERS.map((f) =>
+        h("button", { type: "button", "aria-pressed": String(f.id === filter), onclick: () => { filter = f.id; paintList(); } }, f.label, h("b", null, listOf(f.id).length)))),
+      items.length ? h("ul", { class: "dk-rows" }, ...items.map((p) => h("li", null,
+        h("button", { type: "button", class: "dk-row", "data-id": p.id, "aria-pressed": String(!!picked && picked.id === p.id), onclick: () => select(p, true) },
+          h("span", { class: `dk-day${FILTERS[1].hit(p) ? " soon" : ""}` }, dday(p)),
+          h("span", { class: "dk-who" }, h("b", null, p.company), h("small", null, p.role || "직무 미정")),
+          bar(ready(p), `준비 ${ready(p)}%`)))))
+        : h("p", { class: "dk-empty" }, filter === "open" ? "준비 중인 공고가 없어요. 위에 링크를 붙여넣어 시작해 보세요." : "해당하는 공고가 없어요."));
+  }
+
+  /* ---------- 오른쪽: 고른 공고 ---------- */
+  function select(p, byUser) {
+    picked = p;
+    $$(".dk-row").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.id === String(p.id))));
+    paintSide();
+    if (byUser && matchMedia("(max-width: 960px)").matches) $("#deskSide").scrollIntoView({ block: "start", behavior: "smooth" });
+  }
+
+  const PCT = { done: 100, part: 60, unk: 0, todo: 0 };
+  const sent = (p) => ["submitted", "passed", "rejected"].includes(p._stage);
+  const stepsOf = (p) => [...Job.prepSteps(p), { label: "제출", state: sent(p) ? "done" : "todo" }];
+  const ready = (p) => { const s = stepsOf(p); return Math.round(s.reduce((n, x) => n + PCT[x.state], 0) / s.length); };
+  const bar = (n, label) => h("span", { class: "wt", role: "img", "aria-label": label, title: label }, h("i", { style: `width:${n}%` }));
+  const SIDE_TABS = [["todo", "할 일"], ["essay", "자소서"], ["info", "공고 정보"]];
+  let sideTab = "todo";
+
+  function paintSide() {
+    const side = $("#deskSide"), p = picked;
+    if (!p) { side.replaceChildren(h("p", { class: "dk-empty" }, "공고를 넣으면 마감과 준비 상황이 여기에 보여요.")); return; }
+    const c = { big: isOpen(p) ? dday(p) : Job.stageLabel(p._stage), small: Detail.deadlineText(p).split(" · ")[0] };
+    const word = { done: "완료", part: "진행 중", unk: "확인 필요", todo: "전" };
+    const host = h("div", { class: "sd-body", role: "tabpanel" });
+    side.replaceChildren(
+      h("header", { class: "sd-head" },
+        h("div", { class: "sd-who" }, h("h2", null, p.company), h("p", null, p.role || "직무 미정")),
+        h("p", { class: "sd-count" }, h("b", null, c.big), h("span", null, c.small)),
+        h("ul", { class: "sd-prep" }, ...stepsOf(p).map((s) => h("li", null, h("span", null, s.label.replace("공고·직무 ", "")), bar(PCT[s.state], word[s.state]), h("small", null, word[s.state]))))),
+      h("div", { class: "dk-segs", role: "tablist", "aria-label": "공고 내용 나눠 보기" }, ...SIDE_TABS.map(([id, name]) =>
+        h("button", { type: "button", role: "tab", "data-side": id, "aria-selected": String(id === sideTab), onclick: () => { sideTab = id; paintSide(); $(`#deskSide [data-side="${id}"]`).focus(); } }, name))),
+      host,
+      h("footer", { class: "sd-acts" },
+        p.url ? h("button", { type: "button", class: "btn", onclick: () => Detail.open(p, { split: true }) }, "공고 원문") : h("button", { type: "button", class: "btn", onclick: () => Detail.open(p) }, "전체 보기"),
+        p.editable && isOpen(p) ? h("button", { type: "button", class: "btn btn-primary", onclick: () => Docs.submit(p) }, "제출 완료") : null));
+    Detail.mount(p, host, sideTab);
+  }
+
+  function paintToday() {
+    const list = h("div", { class: "dk-today" }, h("h3", null, "오늘 계획"));
+    const todays = Plan.ok() ? Plan.onDay(day()).sort((a, b) => Number(a.done) - Number(b.done)) : [];
+    if (todays.length) {
+      todays.forEach((t) => {
+        const st = t.status || (t.done ? "done" : "todo");
+        list.append(h("button", { type: "button", class: `fo-task ${st}`, title: "눌러서 진행 중, 완료로 바꾸기", onclick: () => Plan.toggle(t) },
+          h("i"), h("span", null, t.task), st === "doing" ? h("small", null, "진행 중") : null));
+      });
+    } else list.append(h("p", { class: "fo-empty" }, "오늘 잡힌 할 일이 없어요"));
+    list.append(h("button", { type: "button", class: "fo-add", onclick: () => Plan.openAdd({ date: day() }) }, "할 일 추가"));
+    $("#todayPlan").replaceChildren(list);
   }
 
   function render() {
     if (!state.job) return;
-    const root = ensureRoot(), posts = Job.postings(), groups = Job.groups();
-    const intake = $("#intake");
-    if (intake && intake.dataset.collapsed === undefined) intake.dataset.collapsed = "true";
-
-    const next = groups[0] && groups[0].items[0];
-    const main = h("div", { class: "fo-main" });
-    if (next) {
-      const c = countdown(next);
-      main.append(
-        h("span", { class: "fo-eyebrow" }, "가장 가까운 마감"),
-        h("div", { class: "fo-count" }, c.big, c.small ? h("small", null, c.small) : null),
-        h("div", { class: "fo-who" }, h("b", null, next.company), h("span", null, next.role)),
-        next.next ? h("div", { class: "fo-next" }, h("span", { class: "clamp" }, `다음 한 단계 · ${next.next}`)) : null,
-        h("div", { class: "fo-acts" },
-          h("button", { type: "button", class: "btn", onclick: () => Detail.open(next) }, "상세 보기"),
-          next.editable ? h("button", { type: "button", class: "btn ghost", onclick: () => Docs.submit(next) }, "제출 완료 기록") : null));
-    } else {
-      main.append(h("span", { class: "fo-eyebrow" }, "가장 가까운 마감"), h("div", { class: "fo-count" }, "없음"),
-        h("div", { class: "fo-who" }, h("span", null, "다가오는 마감이 없어요. 새 공고를 넣어 보세요.")),
-        h("div", { class: "fo-acts" }, h("button", { type: "button", class: "btn", onclick: openIntake }, "공고 넣기")));
-    }
-
-    const live = posts.filter((p) => p._stage !== Job.DROPPED);
-    const stat = (label, n, pill, tone, go) => h("button", { type: "button", class: "fo-stat", onclick: go },
-      h("em", null, label), h("b", null, n), h("span", { class: `pill ${tone}` }, pill));
-    const soon = groups.filter((g) => g.days <= 3).reduce((s, g) => s + g.items.length, 0);
-    const open = live.filter((p) => p._stage === "todo" || p._stage === "drafting").length;
-    const wait = live.filter((p) => p._stage === "submitted").length;
-    const check = live.filter((p) => p._stage === "lapsed").length;
-    const quick = h("div", { class: "fo-quick" },
-      stat("임박한 마감", soon, soon ? "D-3 이내" : "여유", soon ? "warn" : "ok", () => Job.setTab("posts")),
-      stat("지원 가능", open, "준비 중", "info", () => Job.setTab("posts")),
-      stat("결과 대기", wait, "제출 완료", "ok", () => Job.setTab("posts")),
-      stat("확인 필요", check, check ? "기록 없음" : "없음", check ? "warn" : "ok", () => Job.setTab("posts")));
-
-    // 준비도: 가장 가까운 공고의 분석·자소서·포트폴리오·제출 4단계를 체크리스트와 도넛으로
-    let ready = null;
-    if (next) {
-      const steps = [...Job.prepSteps(next), { label: "제출", state: next._stage === "submitted" ? "done" : "todo" }];
-      const score = steps.reduce((s, x) => s + (x.state === "done" ? 1 : x.state === "part" ? 0.5 : 0), 0) / steps.length;
-      const R = 26, C = 2 * Math.PI * R;
-      const ring = `<svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><circle cx="32" cy="32" r="${R}" fill="none" stroke-width="7" class="ring-bg"/><circle cx="32" cy="32" r="${R}" fill="none" stroke-width="7" stroke-linecap="round" class="ring-fg" stroke-dasharray="${(C * score).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 32 32)"/></svg>`;
-      const donut = h("div", { class: "fo-donut" });
-      donut.innerHTML = ring;
-      donut.append(h("b", null, Math.round(score * 100), h("small", null, " / 100")));
-      ready = h("div", { class: "fo-ready" },
-        h("div", { class: "fo-ready-h" }, donut, h("div", null, h("em", null, "지원 준비도"), h("span", null, `${next.company} 기준`))),
-        h("ul", { class: "fo-steps" }, ...steps.map((s) => h("li", { class: s.state },
-          h("i", { "aria-hidden": "true" }, s.state === "done" ? "✓" : ""), h("span", null, s.label),
-          h("small", null, s.state === "done" ? "완료" : s.state === "part" ? "진행 중" : s.state === "unk" ? "확인 필요" : "전")))));
-    }
-
-    const list = h("div", { class: "fo-list" }, h("h3", null, "오늘 계획"));
-    const todays = Plan.ok() ? Plan.onDay(day()).sort((a, b) => Number(a.done) - Number(b.done)) : [];
-    if (todays.length) {
-      todays.slice(0, 5).forEach((t) => {
-        const st = t.status || (t.done ? "done" : "todo");
-        list.append(h("button", { type: "button", class: `fo-task ${st}`, title: "눌러서 진행 중 → 완료로 바꾸기", onclick: () => Plan.toggle(t) },
-          h("i"), h("span", null, t.task), st === "doing" ? h("small", null, "진행 중") : null));
-      });
-      if (todays.length > 5) list.append(h("p", { class: "fo-empty" }, `외 ${todays.length - 5}개`));
-    } else list.append(h("p", { class: "fo-empty" }, "오늘 잡힌 할 일이 없어요"));
-    list.append(h("button", { type: "button", class: "fo-add", onclick: () => Plan.openAdd({ date: day() }) }, "+ 할 일 추가"));
-
-    root.replaceChildren(main, h("div", { class: "fo-side" }, quick, h("div", { class: "fo-pair" }, ready, list)));
+    const all = Job.postings(), old = $("#deskSide .sd-body"), top = old ? old.scrollTop : 0;
+    picked = (picked && all.find((p) => p.id === picked.id && p._stage !== Job.DROPPED)) || listOf("open").find((p) => endOf(p) > state.now) || listOf("wait")[0] || null;
+    showSeg(seg);
+    paintList();
+    paintSide();
+    paintToday();
+    const body = $("#deskSide .sd-body");
+    if (body) body.scrollTop = top;
   }
 
   /* ---------- 명령(⌘K 목록과 단축키가 같이 쓴다) ---------- */
@@ -140,5 +169,5 @@ const Focus = (() => {
     else if (k === "/") { e.preventDefault(); const q = $("#q"); q.focus(); q.select(); }
   });
 
-  return { render, commands, openIntake };
+  return { render, commands, openIntake, showSeg, select };
 })();

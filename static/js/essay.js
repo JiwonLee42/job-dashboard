@@ -1,5 +1,6 @@
-/* 자소서 조립: 내가 쓴 문단(블록)을 골라 순서를 정하고, 문항·글자수와 함께 프롬프트로 복사한다.
-   앱은 문장을 쓰거나 고치지 않는다. 블록 원본은 마크다운 문서(/api/blocks). */
+/* 자소서 조립: 왼쪽에서 내 문단을 고르면 오른쪽 종이에 이어진 글로 보인다.
+   연결된 AI가 있으면 그 자리에서 문단 사이를 잇고, 없으면 프롬프트를 복사한다.
+   문단 원본은 마크다운 문서(/api/blocks)이고 여기서 고치지 않는다. */
 const Essay = (() => {
   const RULE_KEY = "essayRules";
   const DEFAULT_RULES = [
@@ -10,143 +11,217 @@ const Essay = (() => {
   ].join("\n");
   const num = (v) => Number(String(v || "").replace(/[^\d]/g, "")) || 0;
   const fmt = (n) => n.toLocaleString("ko-KR");
+  const count = (t) => t.replace(/[\r\n]/g, "").length;
+  const ask = (q) => q.question || q.title || "";
+  const squash = (t) => t.replace(/[\s.,!?'"“”‘’]/g, "");
+  const icon = (d) => { const s = h("span", { class: "es-ic", "aria-hidden": "true" }); s.innerHTML = `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`; return s; };
+  const IC = { up: "M12 19V5M6 11l6-6 6 6", down: "M12 5v14M6 13l6 6 6-6", x: "M6 6l12 12M18 6 6 18", grip: "M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01" };
 
-  function prompt({ q, p, d, picked, rules }) {
-    const limit = num(q.limit);
-    const total = picked.reduce((s, b) => s + b.chars, 0);
-    const info = ((d && d.info) || []).slice(0, 5);
+  function prompt({ q, p, d, picked, rules, inApp }) {
+    const limit = num(q.limit), total = picked.reduce((s, b) => s + b.chars, 0);
     return [
       "아래 자소서 문항에 대한 내 초안이 있다. 내 문장은 바꾸지 말고, 문단 사이 연결과 분량 조정만 해줘.",
-      "",
-      "[문항]",
-      q.question || q.title,
-      "",
-      `[제한] ${limit ? `${fmt(limit)}자 이내 (지금 조립 분량 ${fmt(total)}자)` : `정해진 제한 없음 (지금 조립 분량 ${fmt(total)}자)`}`,
-      "",
-      "[공고 요약]",
-      `${p.company}${p.role ? ` / ${p.role}` : ""}`,
-      ...info.map((x) => `- ${x}`),
-      "",
-      "[내 문단, 순서대로]",
-      ...picked.map((b, i) => `${i + 1}. ${b.text}`),
-      "",
-      "[규칙]",
-      ...rules.split("\n").map((r) => r.trim()).filter(Boolean).map((r) => `- ${r}`),
+      "", "[문항]", ask(q),
+      "", `[제한] ${limit ? `${fmt(limit)}자 이내` : "정해진 제한 없음"} (지금 조립 분량 ${fmt(total)}자)`,
+      "", "[공고 요약]", `${p.company}${p.role ? ` / ${p.role}` : ""}`, ...((d && d.info) || []).slice(0, 5).map((x) => `- ${x}`),
+      "", "[내 문단, 순서대로]", ...picked.map((b, i) => `${i + 1}. ${b.text}`),
+      "", "[규칙]", ...rules.split("\n").map((r) => r.trim()).filter(Boolean).map((r) => `- ${r}`),
+      ...(inApp ? ["", "[출력]", "이어진 본문만 출력한다. 제목, 번호, 설명, 수정 표시, 제안은 쓰지 않는다. 바뀐 문장은 앱이 따로 표시한다."] : []),
     ].join("\n");
   }
 
-  async function open(p, d, q) {
-    let res;
-    try { res = await (await fetch(`/api/blocks?question=${encodeURIComponent(q.question || q.title || "")}`)).json(); }
-    catch (e) { toast("블록을 읽지 못했어요", { error: true }); return; }
-    const all = res.blocks || [];
-    const picked = [];
-    let onlyMatch = all.some((b) => b.match);
-    const rulesBox = h("textarea", { class: "st-input es-rules", rows: 5, spellcheck: "false" });
-    rulesBox.value = localStorage.getItem(RULE_KEY) || DEFAULT_RULES;
-    rulesBox.addEventListener("input", () => localStorage.setItem(RULE_KEY, rulesBox.value));
-    const candBox = h("ul", { class: "es-list" });
-    const pickBox = h("ol", { class: "es-list es-picked" });
+  async function copy(text, done) {
+    try { await navigator.clipboard.writeText(text); }
+    catch (e) { // 앱 창에서 클립보드 권한이 막히면 옛 방식으로 복사한다
+      const t = h("textarea", { style: "position:fixed;opacity:0" });
+      t.value = text; ($("dialog[open]") || document.body).append(t); t.select();
+      const ok = document.execCommand("copy"); t.remove();
+      if (!ok) { toast("복사하지 못했어요", { error: true }); return; }
+    }
+    toast(done);
+  }
+
+  async function open(p, d, first) {
+    const questions = d && d.questions && d.questions.length ? d.questions : [first];
+    let ai = { connected: false, mode: "none" };
+    try { ai = (await (await fetch("/api/intake")).json()).provider; } catch (e) { /* 연결 상태를 몰라도 조립은 된다 */ }
+    const hasAi = ai.connected && ai.mode !== "none";
+    let q, key, limit, all = [], picked = [], tab, find, view, result, source, status, seconds, drag = null, timer = null, turn = 0;
+
+    const tabsBox = h("div", { class: "es-qs", role: "tablist", "aria-label": "문항 고르기" });
+    const qText = h("p", { class: "es-q" });
+    const search = h("input", { type: "search", class: "es-find", placeholder: "문단 찾기", "aria-label": "문단 찾기" });
+    search.addEventListener("input", () => { find = search.value.trim(); paintSource(); });
+    const filters = h("div", { class: "dk-segs", role: "tablist", "aria-label": "문단 나눠 보기" });
+    const list = h("ul", { class: "es-src" });
+    const views = h("div", { class: "dk-segs es-views", role: "tablist", "aria-label": "글 나눠 보기" });
     const meter = h("div", { class: "es-meter" });
-    const typeLine = h("p", { class: "st-note" });
-    const toggle = h("label", { class: "st-check" });
-    const cb = h("input", { type: "checkbox", checked: onlyMatch || null });
-    cb.addEventListener("change", () => { onlyMatch = cb.checked; paintCand(); });
-    toggle.append(cb, h("span", null, "같은 유형만 보기"));
+    const paper = h("div", { class: "es-paper", tabindex: "0", "aria-label": "이어진 글" });
+    const foot = h("footer", { class: "es-foot" });
+    const rules = h("textarea", { class: "st-input es-rules", rows: 5, spellcheck: "false", "aria-label": "AI에게 줄 규칙" });
+    rules.value = localStorage.getItem(RULE_KEY) || DEFAULT_RULES;
+    rules.addEventListener("input", () => localStorage.setItem(RULE_KEY, rules.value));
+    const ruleBox = h("div", { class: "es-rulebox", hidden: true }, rules);
 
-    const limit = num(q.limit);
-    const move = (i, dir) => { const j = i + dir; if (j < 0 || j >= picked.length) return; [picked[i], picked[j]] = [picked[j], picked[i]]; paintPick(); };
-    const remove = (b) => { picked.splice(picked.indexOf(b), 1); paintCand(); paintPick(); };
+    const draft = () => picked.map((b) => b.text).join("\n\n");
+    const save = () => api("/api/essay/save", { key, ids: picked.map((b) => b.id) }).catch((e) => toast(e.message, { error: true }));
+    const changed = () => { view = "draft"; save(); paint(); };
+    const add = (b, at = picked.length) => { if (!picked.includes(b)) { picked.splice(at, 0, b); changed(); } };
+    const drop = (b) => { picked.splice(picked.indexOf(b), 1); changed(); };
+    const move = (from, to) => { if (to < 0 || to >= picked.length) return; picked.splice(to, 0, picked.splice(from, 1)[0]); changed(); };
 
-    function paintCand() {
-      const rows = all.filter((b) => !onlyMatch || b.match);
-      candBox.replaceChildren(...(rows.length ? rows.map((b) => {
-        const on = picked.includes(b);
-        return h("li", { class: "es-item" + (on ? " on" : "") },
-          h("button", { type: "button", class: "es-add", "aria-pressed": on ? "true" : "false", onclick: () => { on ? remove(b) : (picked.push(b), paintCand(), paintPick()); } },
-            h("span", { class: "es-title" }, b.title),
-            h("small", null, [b.kind === "경험" ? "경험 확정본" : b.type, b.project, b.company, `${fmt(b.chars)}자`].filter(Boolean).join(" · ")),
-            h("span", { class: "es-body" }, b.text.length > 120 ? `${b.text.slice(0, 120)}…` : b.text)));
-      }) : [h("li", { class: "es-empty" }, "후보가 없어요. 마스터_자소서 문서나 작성본의 문단이 여기에 나와요. 문단 앞에 <!-- block: 유형 | 프로젝트 | 제목 --> 한 줄을 달면 바로 인식해요.")]));
+    const TABS = [["match", "추천", (b) => b.match], ["para", "문단", (b) => b.kind !== "경험"], ["exp", "경험", (b) => b.kind === "경험"]];
+
+    /* ---------- 왼쪽: 내 문단 ---------- */
+    function paintSource() {
+      filters.replaceChildren(...TABS.map(([id, name, hit]) => h("button", { type: "button", role: "tab", "aria-selected": String(tab === id), onclick: () => { tab = id; paintSource(); } }, `${name} ${all.filter(hit).length}`)));
+      const hit = TABS.find((t) => t[0] === tab)[2];
+      const rows = all.filter((b) => (find ? `${b.title} ${b.project} ${b.company} ${b.text}`.includes(find) : hit(b)));
+      list.replaceChildren(...(rows.length ? rows.map((b) => {
+        const on = picked.includes(b), toggle = () => (on ? drop(b) : add(b));
+        const el = h("li", { class: `es-card${on ? " on" : ""}`, role: "button", tabindex: "0", "aria-pressed": String(on), draggable: String(!on), onclick: toggle },
+          h("span", { class: "es-card-h" }, h("span", null, b.title), h("small", null, on ? "담음" : `${fmt(b.chars)}자`)),
+          h("span", { class: "es-card-t" }, b.text),
+          b.project || b.company ? h("small", null, [b.project, b.company].filter(Boolean).join(", ")) : null);
+        el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); const again = [...list.children][rows.indexOf(b)]; if (again) again.focus(); } });
+        el.addEventListener("dragstart", (e) => { drag = { b }; e.dataTransfer.effectAllowed = "copyMove"; e.dataTransfer.setData("text/plain", b.title); });
+        el.addEventListener("dragend", endDrag);
+        return el;
+      }) : [h("li", { class: "es-none" }, find ? "찾는 문단이 없어요." : tab === "match" ? "이 문항과 같은 유형의 문단이 없어요. 문단이나 경험에서 골라 보세요." : "아직 문단이 없어요. 자소서 문서에 쓴 문단이 여기에 나와요.")]));
     }
 
-    function paintPick() {
-      pickBox.replaceChildren(...(picked.length ? picked.map((b, i) => h("li", { class: "es-item es-sel" },
-        h("div", { class: "es-sel-head" }, h("b", null, `${i + 1}. ${b.title}`), h("small", null, `${fmt(b.chars)}자`),
-          h("span", { class: "es-ops" },
-            h("button", { type: "button", class: "btn-sm", "aria-label": "위로", disabled: i === 0 || null, onclick: () => move(i, -1) }, "↑"),
-            h("button", { type: "button", class: "btn-sm", "aria-label": "아래로", disabled: i === picked.length - 1 || null, onclick: () => move(i, 1) }, "↓"),
-            h("button", { type: "button", class: "btn-sm", onclick: () => remove(b) }, "빼기"))),
-        h("span", { class: "es-body" }, b.text.length > 160 ? `${b.text.slice(0, 160)}…` : b.text))) : [h("li", { class: "es-empty" }, "왼쪽에서 문단을 눌러 담아요.")]));
-      const total = picked.reduce((s, b) => s + b.chars, 0);
-      const over = limit && total > limit;
-      meter.className = "es-meter" + (over ? " over" : "");
-      meter.textContent = limit ? `${fmt(total)} / ${fmt(limit)}자${over ? ` · ${fmt(total - limit)}자 초과` : ""}` : `${fmt(total)}자`;
-      copyBtn.disabled = !picked.length;
-    }
-
-    /* 끌어서 순서 바꾸기·담기. 버튼은 그대로 두어 키보드와 터치에서도 쓸 수 있다 */
-    let drag = null;
-    const clearMarks = () => pickBox.querySelectorAll(".drop-before, .drop-after").forEach((e) => e.classList.remove("drop-before", "drop-after"));
-    const indexAt = (li, e) => { const items = [...pickBox.querySelectorAll(".es-sel")]; const i = items.indexOf(li); if (i < 0) return items.length; const r = li.getBoundingClientRect(); return e.clientY < r.top + r.height / 2 ? i : i + 1; };
-    const dropAt = (idx) => {
-      if (!drag) return;
-      if (drag.b) { if (!picked.includes(drag.b)) picked.splice(idx, 0, drag.b); }
-      else { const [b] = picked.splice(drag.i, 1); picked.splice(idx > drag.i ? idx - 1 : idx, 0, b); }
-      drag = null; paintCand(); paintPick();
-    };
-    function wire() {
-      candBox.querySelectorAll(".es-item").forEach((li, n) => {
-        const rows = all.filter((b) => !onlyMatch || b.match); const b = rows[n];
-        if (!b || picked.includes(b)) return;
-        li.draggable = true;
-        li.addEventListener("dragstart", (e) => { drag = { b }; e.dataTransfer.effectAllowed = "copyMove"; e.dataTransfer.setData("text/plain", b.title); li.classList.add("dragging"); });
-        li.addEventListener("dragend", () => { drag = null; li.classList.remove("dragging"); clearMarks(); pickBox.classList.remove("drop-on"); });
-      });
-      pickBox.querySelectorAll(".es-sel").forEach((li, i) => {
-        li.draggable = true;
-        li.addEventListener("dragstart", (e) => { drag = { i }; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(i)); li.classList.add("dragging"); });
-        li.addEventListener("dragend", () => { drag = null; li.classList.remove("dragging"); clearMarks(); });
-        li.addEventListener("dragover", (e) => { if (!drag) return; e.preventDefault(); e.stopPropagation(); clearMarks(); li.classList.add(indexAt(li, e) === i ? "drop-before" : "drop-after"); });
-        li.addEventListener("drop", (e) => { if (!drag) return; e.preventDefault(); e.stopPropagation(); dropAt(indexAt(li, e)); });
-      });
-    }
-    pickBox.addEventListener("dragover", (e) => { if (!drag) return; e.preventDefault(); pickBox.classList.add("drop-on"); });
-    pickBox.addEventListener("dragleave", (e) => { if (!pickBox.contains(e.relatedTarget)) pickBox.classList.remove("drop-on"); });
-    pickBox.addEventListener("drop", (e) => { if (!drag) return; e.preventDefault(); pickBox.classList.remove("drop-on"); dropAt(picked.length); });
-    candBox.addEventListener("dragover", (e) => { if (drag && !drag.b) e.preventDefault(); });  // 조립에서 후보 쪽으로 끌면 빼기
-    candBox.addEventListener("drop", (e) => { if (drag && !drag.b) { e.preventDefault(); const [b] = picked.splice(drag.i, 1); drag = null; paintCand(); paintPick(); } });
-
-    /* 이 공고의 경험 우선순위(지원전략)대로, 같은 유형 후보를 글자 제한 안에서 담는다. 문장은 만들지 않는다 */
-    const autoPick = () => {
+    /* 공고의 경험 순서대로, 같은 유형 문단을 글자 제한 안에서 담는다 */
+    function fill() {
       const rank = (b) => { const i = ((d && d.experiences) || []).findIndex((x) => b.project && x.name.includes(b.project)); return i < 0 ? 99 : i; };
-      const pool = all.filter((b) => b.match).sort((a, b) => rank(a) - rank(b) || (a.kind === "경험") - (b.kind === "경험"));
-      picked.length = 0;
-      let sum = 0;
-      for (const b of pool) { if (picked.length >= 3) break; if (limit && sum + b.chars > limit) continue; picked.push(b); sum += b.chars; }
-      if (!picked.length) toast("담을 후보가 없어요");
-      paintCand(); paintPick();
-    };
-    const copyBtn = h("button", { type: "button", class: "btn btn-primary", onclick: async () => {
-      const text = prompt({ q, p, d, picked, rules: rulesBox.value });
-      try { await navigator.clipboard.writeText(text); toast("프롬프트를 복사했어요"); } catch (e) { toast("복사하지 못했어요", { error: true }); }
-    } }, "프롬프트 복사");
+      const pool = all.filter((b) => b.match).sort((a, b) => (a.kind === "경험") - (b.kind === "경험") || rank(a) - rank(b));
+      let sum = 0; picked = [];
+      for (const b of pool) { if (picked.length === 3) break; if (limit && sum + b.chars > limit) continue; picked.push(b); sum += b.chars; }
+      if (picked.length) changed(); else toast("이 문항에 맞는 문단이 없어요. 왼쪽에서 직접 골라 주세요.");
+    }
 
-    typeLine.textContent = res.questionType ? `문항 유형: ${res.questionType}` : "";
-    const dlg = h("dialog", { class: "dlg dlg-essay" },
-      h("h2", null, `${p.company} 자소서 조립`),
-      h("p", { class: "es-q" }, q.question || q.title),
-      typeLine,
-      h("div", { class: "es-cols" },
-        h("section", null, h("div", { class: "es-col-head" }, h("b", null, "내 문단"), toggle), candBox),
-        h("section", null, h("div", { class: "es-col-head" }, h("b", null, "조립"), h("button", { type: "button", class: "btn-sm", onclick: autoPick }, "자동으로 담기"), meter), pickBox)),
-      h("details", { class: "es-rules-box" }, h("summary", null, "프롬프트 규칙 고치기"), rulesBox),
-      h("div", { class: "dlg-actions" }, h("button", { type: "button", class: "btn", onclick: () => dlg.close() }, "닫기"), copyBtn));
-    dlg.addEventListener("close", () => dlg.remove());
+    /* ---------- 오른쪽: 이어진 글 ---------- */
+    const clearMarks = () => paper.querySelectorAll(".before, .after").forEach((e) => e.classList.remove("before", "after"));
+    const endDrag = () => { drag = null; clearMarks(); paper.classList.remove("over"); };
+    const slot = (e) => { // 놓을 자리: 커서보다 아래에 가운데가 있는 첫 문단 앞
+      const items = [...paper.querySelectorAll(".es-para")];
+      const i = items.findIndex((el) => { const r = el.getBoundingClientRect(); return e.clientY < r.top + r.height / 2; });
+      return { items, i: i < 0 ? items.length : i };
+    };
+    paper.addEventListener("dragover", (e) => {
+      if (!drag) return;
+      e.preventDefault(); clearMarks(); paper.classList.add("over");
+      const { items, i } = slot(e);
+      if (items[i]) items[i].classList.add("before"); else if (items.length) items[items.length - 1].classList.add("after");
+    });
+    paper.addEventListener("dragleave", (e) => { if (!paper.contains(e.relatedTarget)) { clearMarks(); paper.classList.remove("over"); } });
+    paper.addEventListener("drop", (e) => {
+      if (!drag) return;
+      e.preventDefault();
+      const { i } = slot(e), from = drag; endDrag();
+      if (from.b) add(from.b, i); else move(from.i, i > from.i ? i - 1 : i);
+    });
+
+    function paraEl(b, i) {
+      const act = (d2, label, fn, off) => h("button", { type: "button", "aria-label": label, title: label, disabled: off || null, onclick: fn }, icon(d2));
+      const grip = h("span", { class: "es-grip", draggable: "true", title: "끌어서 순서 바꾸기" }, icon(IC.grip));
+      const el = h("div", { class: "es-para" }, grip, h("p", null, b.text),
+        h("div", { class: "es-ops" }, h("small", null, `${fmt(b.chars)}자`), act(IC.up, "위로", () => move(i, i - 1), i === 0), act(IC.down, "아래로", () => move(i, i + 1), i === picked.length - 1), act(IC.x, "빼기", () => drop(b))));
+      grip.addEventListener("dragstart", (e) => { drag = { i }; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", b.title); e.dataTransfer.setDragImage(el, 12, 12); });
+      grip.addEventListener("dragend", endDrag);
+      return el;
+    }
+
+    /* 원래 문단에 없던 문장만 색으로 표시한다 */
+    function resultEls() {
+      const base = squash(source || "");
+      return result.split(/\n\s*\n/).filter((t) => t.trim()).map((t) => h("p", { class: "es-out" }, ...(t.match(/[^.!?]+[.!?]*\s*|[.!?]+\s*/g) || [t]).map((s) => {
+        const k = squash(s);
+        return k && !base.includes(k) ? h("mark", null, s) : s;
+      })));
+    }
+
+    function paintPaper() {
+      const running = status === "running", showResult = view === "result";
+      views.hidden = !result && !running;
+      views.replaceChildren(...[["draft", "내 문단"], ["result", "AI가 이은 글"]].map(([id, name]) => h("button", { type: "button", role: "tab", "aria-selected": String(view === id), onclick: () => { view = id; paintPaper(); } }, name)));
+      const total = showResult ? (running ? 0 : count(result)) : picked.reduce((s, b) => s + b.chars, 0), over = limit && total > limit;
+      meter.className = `es-meter${over ? " over" : ""}`;
+      meter.replaceChildren(h("span", null, limit ? `${fmt(total)} / ${fmt(limit)}자` : `${fmt(total)}자`),
+        ...(limit ? [h("span", { class: "wt", "aria-hidden": "true" }, h("i", { style: `width:${Math.min(100, (total / limit) * 100)}%` }))] : []),
+        ...(over ? [h("span", null, `${fmt(total - limit)}자 넘음`)] : []));
+
+      if (showResult && running) paper.replaceChildren(h("div", { class: "es-wait", role: "status" }, h("span", { class: "spinner", "aria-hidden": "true" }), h("p", null, "문단 사이를 잇고 있어요"), h("small", null, `${seconds}초 지남. 창을 닫아도 계속돼요.`)));
+      else if (showResult) paper.replaceChildren(...resultEls(), h("p", { class: "es-legend" }, h("mark", null, "색칠한 문장"), "은 내 문단에 없던 문장이에요. 제출 전에 확인해 주세요."));
+      else if (picked.length) paper.replaceChildren(...picked.map(paraEl));
+      else paper.replaceChildren(h("div", { class: "es-start" }, h("p", null, "왼쪽에서 문단을 누르면 여기에 이어져요."), h("button", { type: "button", class: "btn btn-primary", onclick: fill }, "어울리는 문단으로 채우기")));
+
+      const ruleBtn = h("button", { type: "button", class: "btn", "aria-expanded": String(!ruleBox.hidden), onclick: () => { ruleBox.hidden = !ruleBox.hidden; paintPaper(); if (!ruleBox.hidden) rules.focus(); } }, "규칙");
+      const copyPrompt = (main) => h("button", { type: "button", class: `btn${main ? " btn-primary" : ""}`, disabled: !picked.length || null, onclick: () => copy(prompt({ q, p, d, picked, rules: rules.value }), "프롬프트를 복사했어요") }, "프롬프트 복사");
+      const run = (label, main) => h("button", { type: "button", class: `btn${main ? " btn-primary" : ""}`, disabled: !picked.length || running || null, onclick: generate }, label);
+      const note = h("small", { class: "es-note" }, hasAi ? `누르면 고른 문단이 ${ai.name}(으)로 전송돼요.` : "AI를 연결하면 여기서 바로 이을 수 있어요.");
+      foot.replaceChildren(...(showResult
+        ? [ruleBtn, note, run("다시 잇기"), h("button", { type: "button", class: "btn btn-primary", disabled: running || null, onclick: () => copy(result, "본문을 복사했어요") }, "본문 복사")]
+        : hasAi ? [ruleBtn, note, copyPrompt(false), run("AI로 잇기", true)]
+          : [ruleBtn, note, h("button", { type: "button", class: "btn", onclick: () => { dlg.close(); Settings.open(); } }, "AI 연결하기"), copyPrompt(true)]));
+    }
+
+    const paint = () => { paintSource(); paintPaper(); };
+
+    /* ---------- AI ---------- */
+    async function generate() {
+      const at = turn;
+      try { await api("/api/essay/start", { key, prompt: prompt({ q, p, d, picked, rules: rules.value, inApp: true }), source: draft() }); }
+      catch (e) { toast(e.message, { error: true }); return; }
+      if (at !== turn) return;
+      ruleBox.hidden = true; status = "running"; seconds = 0; view = "result"; paintPaper();
+      watch();
+    }
+    function watch() {
+      clearTimeout(timer);
+      const at = turn;
+      timer = setTimeout(async () => {
+        let s;
+        try { s = await api("/api/essay/get", { key }); } catch (e) { s = { status: "failed", error: e.message, result }; }
+        if (at !== turn) return; // 그사이 다른 문항으로 갔거나 창을 닫았다
+        ({ status, seconds } = s);
+        if (status === "running") { if (view === "result") paintPaper(); watch(); return; }
+        ({ result, source } = { result: s.result || "", source: s.source || "" });
+        if (status === "failed") { toast(s.error || "잇지 못했어요", { error: true }); if (!result) view = "draft"; }
+        paintPaper();
+      }, 1000);
+    }
+
+    /* ---------- 문항 바꾸기 ---------- */
+    async function load(next) {
+      const at = ++turn; clearTimeout(timer);
+      let blocks, saved;
+      const nextKey = `${p.id}|${ask(next)}`;
+      try {
+        [blocks, saved] = await Promise.all([fetch(`/api/blocks?question=${encodeURIComponent(ask(next))}`).then((r) => { if (!r.ok) throw new Error("문단을 읽지 못했어요"); return r.json(); }), api("/api/essay/get", { key: nextKey })]);
+      } catch (e) { toast(e.message, { error: true }); return false; }
+      if (at !== turn) return false;
+      q = next; key = nextKey; limit = num(q.limit); all = blocks.blocks || [];
+      picked = (saved.ids || []).map((id) => all.find((b) => b.id === id)).filter(Boolean);
+      ({ result, source, status, seconds } = saved);
+      view = result || status === "running" ? "result" : "draft";
+      tab = all.some((b) => b.match) ? "match" : "para"; find = ""; search.value = "";
+      tabsBox.hidden = questions.length < 2;
+      tabsBox.replaceChildren(...questions.map((x, i) => h("button", { type: "button", role: "tab", "aria-selected": String(x === q), title: ask(x), onclick: () => load(x) }, `문항 ${i + 1}`)));
+      qText.textContent = ask(q);
+      paint(); list.scrollTop = 0; paper.scrollTop = 0;
+      if (status === "running") watch();
+      return true;
+    }
+
+    const dlg = h("dialog", { class: "dlg-essay", "aria-label": `${p.company} 자소서 조립` },
+      h("header", { class: "es-head" }, h("h2", null, p.company), tabsBox, h("button", { type: "button", class: "es-close", "aria-label": "닫기", onclick: () => dlg.close() }, icon(IC.x))),
+      qText,
+      h("div", { class: "es-work" },
+        h("section", { class: "es-left", "aria-label": "내 문단" }, search, filters, list),
+        h("section", { class: "es-right", "aria-label": "이어진 글" }, h("div", { class: "es-bar" }, meter, views), paper, ruleBox, foot)));
+    dlg.addEventListener("close", () => { turn++; clearTimeout(timer); dlg.remove(); });
+    if (!(await load(first))) return;
     document.body.append(dlg);
-    const _pc = paintCand, _pp = paintPick;
-    paintCand = () => { _pc(); wire(); }; paintPick = () => { _pp(); wire(); };
-    paintCand(); paintPick();
     dlg.showModal();
   }
 

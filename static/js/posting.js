@@ -95,6 +95,7 @@ const Detail = (() => {
 
   function toggleSplit() {
     split = !split;
+    setDock();
     if (current) paint(current, current.doc ? cache.get(current.doc) || null : null);
   }
 
@@ -116,7 +117,7 @@ const Detail = (() => {
         section("쓸 경험", d.experiences.length || null, d.experiences.length ? h("ul", { class: "pd-exp" }, ...d.experiences.map((x) => h("li", null, h("b", null, x.name), x.why ? h("span", null, x.why) : null))) : null),
         section("자소서 문항", d.questions.length || null, d.questions.length ? h("ol", { class: "pd-qs" }, ...d.questions.map((q) => h("li", null,
           h("p", null, q.question || q.title), h("small", null, [q.count && `${q.count}자 작성`, q.limit && `${q.limit}자 제한`].filter(Boolean).join(" / ") || "글자 수 미기록"),
-          h("button", { type: "button", class: "btn-sm pd-assemble", onclick: () => Essay.open(p, d, q) }, "조립")))) : null,
+          h("button", { type: "button", class: "btn-sm pd-assemble", onclick: () => Essay.open(p, d, q) }, "문단 조립")))) : null,
           d.questionsDoc ? (() => { const l = Job.docLink(d.questionsDoc); return h("a", { class: "pd-more", href: l.href, target: l.external ? "_blank" : null }, "문항 문서 열기"); })() : null),
         section("면접 예상 질문", d.interviewCount || null, d.interview.length ? h("ul", { class: "pd-list" }, ...d.interview.map((q) => h("li", null, q))) : null,
           d.interviewCount > d.interview.length ? h("p", { class: "pd-more-t" }, `외 ${d.interviewCount - d.interview.length}개`) : null,
@@ -141,17 +142,64 @@ const Detail = (() => {
     panel.replaceChildren(h("div", { class: "pd-main" }, head(p, d), h("div", { class: "pd-body" }, ...body(p, d, err).flat().filter(Boolean))), hasView ? viewer(p) : null);
   }
 
-  async function open(p) {
+  /* 넓은 화면의 목록에서는 화면을 덮지 않고 오른쪽에 붙여, 목록을 보며 공고를 바꿔 볼 수 있게 한다. */
+  const wide = matchMedia("(min-width: 1180px)");
+  function setDock() {
+    const tab = ($("#jobTabs [aria-selected=true]") || {}).dataset;
+    const on = !!current && !split && wide.matches && !$("#page-job").hidden && !!tab && tab.tab === "posts";
+    document.body.classList.toggle("pd-dock", on);
+    $("#pdPanel").setAttribute("aria-modal", String(!on));
+  }
+  wide.addEventListener("change", setDock);
+  function mark(p) {
+    $$(".tr.body.sel").forEach((el) => el.classList.remove("sel"));
+    const el = p && document.getElementById(`p-${Job.postings().indexOf(p)}`);
+    if (el) el.classList.add("sel");
+  }
+
+  /* 현황 오른쪽 자리에 같은 내용을 그린다. */
+  const SIDE = {
+    todo: ["할 일", "전형 일정", "준비 체크리스트", "진행 상황"],
+    essay: ["자소서 문항", "쓸 경험", "면접 예상 질문"],
+    info: ["공고 정보", "Fit 진단", "제출 기록", "문서"],
+  };
+  const EMPTY = { todo: "남은 할 일이 없어요.", essay: "아직 정리한 문항이 없어요.", info: "아직 정리한 공고 정보가 없어요." };
+  async function mount(p, host, tab = "todo") {
+    host.dataset.pid = p.id;
+    const put = (d, err) => {
+      const all = body(p, d, err).flat().filter(Boolean), title = (el) => { const t = el.querySelector("h3"); return t ? t.firstChild.textContent : ""; };
+      const picked = SIDE[tab].flatMap((name) => all.filter((el) => title(el) === name));
+      const notes = tab === "todo" ? [] : all.filter((el) => el.classList.contains("pd-empty")); // 읽는 중, 읽기 실패
+      host.replaceChildren(...picked, ...notes);
+      if (!host.children.length) host.append(h("p", { class: "pd-empty" }, EMPTY[tab]));
+    };
+    const cached = p.doc && cache.get(p.doc);
+    put(cached || null, p.doc ? null : "연결된 공고 폴더가 없어 목록에 적힌 정보만 보여요.");
+    if (!p.doc || cached) return;
+    try {
+      const res = await fetch(`/api/posting?doc=${encodeURIComponent(p.doc)}`);
+      const d = await res.json();
+      if (!res.ok) throw new Error(d.error || res.statusText);
+      cache.set(p.doc, d);
+      if (host.isConnected && host.dataset.pid === String(p.id)) put(d);
+    } catch (e) {
+      if (host.isConnected && host.dataset.pid === String(p.id)) put(null, `공고 폴더를 읽지 못했어요: ${e.message}`);
+    }
+  }
+
+  async function open(p, opts = {}) {
     if (!p) return;
     current = p;
-    split = false;
+    split = !!opts.split && !!p.url;
     lastFocus = document.activeElement;
     const root = $("#pd");
     root.hidden = false;
+    setDock();
     document.body.classList.add("pd-open");
     const cached = p.doc && cache.get(p.doc);
     paint(p, cached || null, p.doc ? null : "대시보드에 연결된 공고 폴더가 없어 대시보드 정보만 보여요.");
     $("#pdPanel").focus();
+    mark(p);
     if (!p.doc || cached) return;
     try {
       const res = await fetch(`/api/posting?doc=${encodeURIComponent(p.doc)}`);
@@ -169,7 +217,8 @@ const Detail = (() => {
     current = null; split = false;
     $("#pdPanel").classList.remove("split");
     $("#pd").hidden = true;
-    document.body.classList.remove("pd-open");
+    document.body.classList.remove("pd-open", "pd-dock");
+    mark(null);
     if (lastFocus && lastFocus.focus) lastFocus.focus();
   }
 
@@ -177,5 +226,5 @@ const Detail = (() => {
   addEventListener("hashchange", () => { if (current) close(); }); // 다른 화면으로 가면 닫는다
   document.addEventListener("DOMContentLoaded", () => { const bd = $("#pdBackdrop"); if (bd) bd.addEventListener("click", close); });
 
-  return { open, close, refresh: () => { cache.clear(); if (current) { const id = current.id; const p = Job.postings().find((x) => x.id === id); if (p) open(p); else close(); } } };
+  return { open, close, mount, deadlineText, refresh: () => { cache.clear(); if (current) { const id = current.id; const p = Job.postings().find((x) => x.id === id); if (p) open(p); else close(); } } };
 })();

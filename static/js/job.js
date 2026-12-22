@@ -98,11 +98,7 @@ const Job = (() => {
 
   function renderHeader(groups) {
     const d = data();
-    const age = d.updated ? dayDiff(state.now, parseDate(d.updated)) : 0;
     $("#pageSub").textContent = `${mdw(state.now)} 기준${d.focus ? ` · ${d.focus}` : ""}`;
-    const stale = $("#stale");
-    stale.hidden = age <= 0;
-    if (age > 0) $("#staleText").textContent = `원본(대시보드.md)은 ${age}일 전(${d.updated}) 기준입니다. D-day는 오늘 날짜로 계산했지만, 제출·결과는 md를 먼저 갱신해주세요.`;
   }
 
   function renderStats(groups) {
@@ -411,23 +407,19 @@ const Job = (() => {
     return h("a", { class: `step ${s.state} is-link`, href: d.href, title: `${s.title} — ${d.title}`, target: d.external ? "_blank" : null, rel: d.external ? "noopener" : null }, s.label);
   }
 
+  // 한 줄 어디를 눌러도 상세가 열린다. 문서 링크는 상세 안에 있다.
+  const PREP = { "공고·직무 분석": "분석", "포트폴리오": "포폴" };
   function row(p, i) {
     const st = STAGES.find((s) => s.id === p._stage) || { color: "var(--st-skipped)", label: "제외됨" };
-    const d = p.doc && docLink(p.doc);
-    return h("div", { class: `tr body${p._stage === DROPPED ? " is-dropped" : ""}`, id: `p-${i}`, role: "row" },
+    return h("div", { class: `tr body${p._stage === DROPPED ? " is-dropped" : ""}`, id: `p-${i}`, role: "row",
+      onclick: (e) => { if (!e.target.closest("a, button, input, select") && !String(getSelection())) Detail.open(p); } },
       h("div", { class: "who", role: "cell" }, h("span", { class: "st", style: `--c:${st.color}`, title: st.label }),
         h("div", null, h("button", { type: "button", class: "who-open", title: "공고 상세 보기", onclick: () => Detail.open(p) }, p.company), p.priority && h("span", { class: "tag", title: "대시보드.md의 ‘우선순위 상’" }, "우선"), h("span", { class: "role" }, p.role))),
-      h("div", { role: "cell" }, whenCell(p), nextProcessNote(p)),
-      h("div", { class: "doc", role: "cell" }, h("div", { class: "steps" }, ...prepSteps(p).map((s) => stepChip(p, s))),
-        h("small", null, p.essay ? `자소서 ${p.essay}` : "자소서 확인 필요")),
-      h("div", { class: "next", role: "cell" }, p.next || "다음 단계 미정"),
-      h("div", { class: "links", role: "cell" },
-        d && h("a", { href: d.href, title: d.title, target: d.external ? "_blank" : null, rel: d.external ? "noopener" : null }, "문서"),
-        ...[["strategy", "전략"], ["company", "기업"]].map(([k, label]) => {
-          const rel = p.docs && p.docs[k], l = rel && docLink(rel);
-          return l && h("a", { href: l.href, title: `${label}분석 — ${l.title}`.replace("전략분석", "지원전략"), target: l.external ? "_blank" : null, rel: l.external ? "noopener" : null }, label);
-        }),
-        p.url && h("a", { href: p.url, target: "_blank", rel: "noopener noreferrer" }, "공고")),
+      h("div", { class: "due", role: "cell" }, whenCell(p), nextProcessNote(p)),
+      h("div", { class: "doc", role: "cell" },
+        h("div", { class: "prep" }, ...prepSteps(p).map((s) => h("span", { class: `pr ${s.state}`, title: s.title }, PREP[s.label] || s.label))),
+        h("small", { title: p.essay || "" }, p.essay ? `자소서 ${p.essay}` : "자소서 확인 필요")),
+      h("div", { class: "next", role: "cell", title: p.next || "" }, h("span", null, p.next || "다음 단계 미정")),
       h("div", { class: "act", role: "cell" }, actionButton(p)));
   }
 
@@ -436,14 +428,17 @@ const Job = (() => {
     if (S.filter === DROPPED) S.filter = "all";
     $("#total").textContent = `${live.length}건`;
     const counts = Object.fromEntries(STAGES.map((s) => [s.id, live.filter((p) => p._stage === s.id).length]));
-    const chips = [
-      { id: "all", label: "전체", n: live.length },
-      { id: "active", label: "지원 가능", n: counts.todo + counts.drafting },
-      ...STAGES.filter((s) => s.id !== "skipped").map((s) => ({ ...s, n: counts[s.id] })),
+    // 한 줄 파이프라인: 전체 / 준비하는 중 / 낸 뒤 / 놓친 것
+    const of = (id, label) => ({ id, label, n: counts[id] });
+    const groups = [
+      [{ id: "all", label: "전체", n: live.length }],
+      [{ id: "active", label: "지원 가능", n: counts.todo + counts.drafting }, of("todo", "착수 전"), of("drafting", "진행 중")],
+      [of("submitted", "제출 완료"), of("passed", "서류합격"), of("rejected", "서류탈락")],
+      [of("lapsed", "마감 지남")],
     ];
-    $("#filters").replaceChildren(...chips.map((c) =>
-      h("button", { type: "button", class: `chip${c.muted ? " chip-muted" : ""}`, style: c.color ? `--c:${c.color}` : "", "aria-pressed": S.filter === c.id, onclick: () => setFilter(c.id) },
-        c.color && h("i"), c.label, h("b", null, c.n))));
+    $("#filters").replaceChildren(...groups.map((g) => h("div", { class: "fl-group", style: `--n:${g.length}` }, ...g.map((c) =>
+      h("button", { type: "button", class: `fl${c.n ? "" : " zero"}`, "aria-pressed": String(S.filter === c.id), onclick: () => setFilter(c.id) },
+        h("b", null, c.n), h("span", null, c.label))))));
 
     const items = posts().map((p, i) => ({ p, i })).filter(({ p }) => inFilter(p));
     if (S.view === "board") { $("#empty").hidden = items.length > 0; return renderBoard(items.map(({ p }) => p)); }
@@ -452,7 +447,7 @@ const Job = (() => {
     rows.replaceChildren();
     $("#empty").hidden = items.length > 0;
     if (!items.length) return;
-    rows.append(h("div", { class: "tr head", role: "row" }, ...["회사 · 직무", "마감", "준비 상태", "다음 한 단계", "바로가기", "처리"].map((t) => h("span", null, t))));
+    rows.append(h("div", { class: "tr head", role: "row" }, ...["회사 · 직무", "마감", "준비 상태", "다음 한 단계", ""].map((t) => h("span", null, t))));
     for (const g of GROUPS) {
       const list = items.filter(({ p }) => g.stages.includes(p._stage));
       if (!list.length) continue;
@@ -643,7 +638,7 @@ const Job = (() => {
       h("div", { class: "tl-head" }, h("span", { class: "tl-name" }), h("div", { class: "tl-axis" }, ...ticks, h("span", { class: "tl-now", style: `left:${x(today)}` }, "오늘"))),
       ...rows.map(({ p, marks }) => {
         const xs = marks.map((m) => m.d).sort((a, b) => a - b);
-        return h("div", { class: "tl-row" },
+        return h("div", { class: "tl-row", onclick: (e) => { if (!e.target.closest("button")) Detail.open(p); } },
           h("button", { type: "button", class: "tl-name who-open", onclick: () => Detail.open(p) }, p.company, h("small", null, p.role)),
           h("div", { class: "tl-track" },
             xs.length > 1 ? h("span", { class: "tl-bar", style: `left:${x(xs[0])};width:calc(${x(xs[xs.length - 1])} - ${x(xs[0])})` }) : null,
@@ -657,10 +652,15 @@ const Job = (() => {
   const TABS = ["now", "posts", "docs", "report"];
   function setTab(t) {
     if (!TABS.includes(t)) t = "now";
+    if (t !== S.tab && document.body.classList.contains("pd-dock")) Detail.close();
     S.tab = t;
     localStorage.setItem("jobTab", t);
     $$("#jobTabs [role=tab]").forEach((b) => { const on = b.dataset.tab === t; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; });
     $$("#page-job > [data-tab]").forEach((el) => { el.classList.toggle("tab-off", el.dataset.tab !== t); });
+    if (!$("#page-job").hidden) $$(".nav-item[data-jobtab]").forEach((a) => {
+      const on = a.dataset.jobtab === t;
+      a.classList.toggle("active", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
+    });
     if (t === "now") requestAnimationFrame(drawLeaders);
     if (t === "docs" && typeof Docs !== "undefined") Docs.load();
     if (t === "report" && typeof Docs !== "undefined") Docs.loadReport();
@@ -695,7 +695,7 @@ const Job = (() => {
   return {
     // 다른 화면이 쓰는 것
     postings: posts, groups: upcomingGroups, summary, deadlineEnd, urgency, whenWord, remaining, jumpTo, eventStart, isPastEvent, eventWhen,
-    setTab, setView, data: () => data(),
+    setTab, tab: () => S.tab, setView, data: () => data(),
     process: () => (data() && data().process) || [], prepSteps, stageLabel: (id) => (STAGES.find((s) => s.id === id) || {}).label || id, DROPPED, docLink,
   };
 })();

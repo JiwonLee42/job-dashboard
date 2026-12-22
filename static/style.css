@@ -907,7 +907,8 @@ h1, h2, h3 { font-weight: 600; letter-spacing: -0.02em; }
 .pg-fill { border-radius: 999px; background: var(--z-indigo); }
 
 /* 앞쪽 규칙에 직접 박힌 색을 팔레트로 */
-.btn { border-color: var(--border); color: var(--text); }
+/* 주 버튼은 뺀다. 여기서 같이 덮으면 흰 글자가 검게 바뀐다 */
+.btn:where(:not(.btn-primary, .primary)) { border-color: var(--border); color: var(--text); }
 .bell { background: var(--surface); border: 1px solid var(--border); }
 .bell img { filter: grayscale(1) brightness(0.45); }
 .bell .bell-dot { filter: grayscale(1) brightness(0.6) sepia(1) hue-rotate(190deg) saturate(4); }
@@ -1085,30 +1086,16 @@ body.pd-open { overflow: hidden; }
 .tl-legend { margin-top: 12px; font-size: 12px; color: var(--subtle); }
 @media (max-width: 760px) { .tl-head, .tl-row { grid-template-columns: 110px minmax(0, 1fr); } }
 
-/* Career Garden 리디자인: 정보 관리 화면보다 ‘오늘 무엇을 할지’가 먼저 보이게 한다. */
-:root { color-scheme: light; }
-body { background: linear-gradient(135deg, #fffdf9 0%, #f7f5ff 48%, #f1fbf8 100%); }
-.main-col { background: linear-gradient(180deg, rgba(255,255,255,.48), transparent 360px); }
-.topbar { background: rgba(255,255,255,.78); border-bottom: 1px solid rgba(93,95,239,.08); }
-.card { border-color: rgba(93,95,239,.10); box-shadow: 0 12px 32px rgba(88,77,150,.08); }
-.summary { background: linear-gradient(135deg, rgba(255,255,255,.96), rgba(246,244,255,.90)); }
-.summary-head h2::after { content: "  ·  오늘의 흐름"; font-size: 12px; font-weight: 500; color: var(--primary-text); vertical-align: middle; }
-.tile { min-height: 132px; border: 1px solid rgba(255,255,255,.7); box-shadow: 0 8px 22px rgba(80,70,140,.06); }
+/* 카드와 조립 창 */
+.tile { min-height: 132px; border: 1px solid var(--border); box-shadow: 0 8px 22px rgba(80,70,140,.06); }
 .tile-value { font-weight: 700; }
-.focus-head, .home-start { background: linear-gradient(135deg, #ffffff 0%, #f2f1ff 100%); }
+.focus-head, .home-start { background: var(--surface); }
 .coach-line { margin-top: 10px; color: var(--primary-text); font-size: 15px; font-weight: 600; }
 .today-group, .section-kicker { color: var(--primary-text); font-weight: 700; }
-.jtabs { position: sticky; top: var(--top-h); z-index: 10; padding: 8px 10px 0; background: rgba(255,255,255,.84); backdrop-filter: blur(12px); border: 1px solid rgba(93,95,239,.10); border-radius: 16px; }
-.pd-qs li { padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: #fff; }
+.jtabs { position: sticky; top: var(--top-h); z-index: 10; padding: 8px 10px 0; background: var(--bg); backdrop-filter: blur(12px); border: 1px solid var(--border); border-radius: 16px; }
+.pd-qs li { padding: 14px 16px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); }
 .pd-assemble { float: right; margin-top: -4px; color: var(--primary-text); background: var(--primary-lt); border-color: transparent; }
-.dlg-essay { width: min(1080px, calc(100vw - 32px)); max-height: min(820px, calc(100vh - 32px)); border: 0; border-radius: 24px; padding: 28px; box-shadow: 0 24px 80px rgba(50,42,100,.22); background: #fffdfb; }
-.dlg-essay::backdrop { background: rgba(37,31,74,.34); backdrop-filter: blur(5px); }
-.dlg-essay .es-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
-.dlg-essay .es-cols > section { min-width: 0; padding: 16px; border-radius: 18px; background: #f8f8fd; border: 1px solid #e9e8f5; }
-.dlg-essay .es-cols > section:last-child { background: linear-gradient(180deg, #f3f2ff, #fff); border-color: rgba(93,95,239,.22); }
-.dlg-essay .es-col-head { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; align-items: center; padding-bottom: 12px; background: inherit; }
-.dlg-essay .es-list { max-height: 48vh; overflow: auto; }
-@media (max-width: 760px) { .dlg-essay .es-cols { grid-template-columns: 1fr; } .jtabs { top: 0; } }
+@media (max-width: 760px) { .jtabs { top: 0; } }
 
 /* 할 일 3단계: 진행 중 */
 .cb.doing { border-color: var(--primary); background: linear-gradient(90deg, var(--primary) 0 50%, transparent 50%); }

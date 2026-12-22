@@ -483,15 +483,6 @@ const Plan = (() => {
       return;
     }
     if (!S.month) S.month = new Date(state.now.getFullYear(), state.now.getMonth(), 1);
-    const weekCard = buildWeekCard();
-
-    // 지난 미완료 / 기한 없음
-    const past = pastUndone(), open = undated();
-    const pastCard = card("지난 미완료", past.length ? `${past.length}건 · 날짜가 지났는데 아직 안 끝낸 것` : "지난 미완료가 없습니다",
-      past.length ? h("div", { class: "today-list" }, capped(past, "past", 30, (t) => taskRow(t, { showDate: true }))) : h("p", { class: "empty-note" }, "밀린 할 일이 없어요 🎉"));
-    const undatedCard = card("기한 없음", open.length ? `${open.filter((t) => !t.done).length}건 남음` : "날짜를 정하지 않은 할 일",
-      h("div", { class: "today-list" }, open.length ? capped(open, "undated", 30, (t) => taskRow(t)) : h("p", { class: "empty-note" }, "기한 없는 할 일이 없습니다"),
-        h("button", { type: "button", class: "add-line", onclick: () => openAdd({ noDate: true }) }, icon("plus"), "기한 없는 할 일 추가")));
 
     // 월간
     const mKey = `${S.month.getFullYear()}-${String(S.month.getMonth() + 1).padStart(2, "0")}`, mFile = data().months.find((m) => m.key === mKey);
@@ -507,12 +498,7 @@ const Plan = (() => {
         : h("div", { class: "plan-cta", style: "padding:8px 0" }, `${mKey} 월간 계획 노트가 아직 없습니다. 목표나 일정을 추가하면 자동으로 만들어져요.`, h("br"), h("button", { type: "button", class: "btn", onclick: () => createNote("monthly", mKey) }, "빈 월간 계획 만들기")))));
     const monthCard = card("월간", "목표·주차별 계획·주요 일정을 여기서도, 옵시디언에서도 쓸 수 있어요", monthBody, { actions: mNav });
 
-    const info = h("p", { class: "hint", style: "margin:-8px 4px 24px" }, "공고를 넣으면 마감 4일 전 “자소서 쓰기”, 3일 전 “포트폴리오 정리하기”, 1일 전 “최종 점검하고 제출하기”가 자동으로 들어옵니다(‘자동’ 표시). 마감이 없으면 ‘기한 없음’에 들어가고, 제출·종료된 공고의 할 일은 사라져요. 계획 파일은 ",
-      noteA(data().backlogRef, "plan", "기한없음.md", { style: "color:var(--primary-text)" }, "기한없음.md"), "·주간·월간 노트를 옵시디언에서 고쳐도 됩니다.");
-
-    // 밀린 할 일(지난 미완료)은 보여주지 않는다. 지난 주간 노트에는 그대로 남아 있고, SHOW_PAST 를 true 로 바꾸면 다시 보인다.
-    const SHOW_PAST = false;
-    page.replaceChildren(weekCard, SHOW_PAST ? h("div", { class: "split" }, pastCard, undatedCard) : undatedCard, monthCard, info);
+    page.replaceChildren(monthCard);
   }
 
   Pages.plan = { render, show: () => {} };

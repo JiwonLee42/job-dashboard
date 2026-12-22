@@ -1,79 +1,101 @@
 "use strict";
 /* 설정 창: 공고 넣기에 쓸 AI를 Claude Code 또는 API 중에서 고른다. */
 const Settings = (() => {
+  const ICON = {
+    ai: '<path d="M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8z"/>',
+    look: '<circle cx="12" cy="12" r="7"/><path d="M12 5v14a7 7 0 0 0 0-14z" fill="currentColor"/>',
+    talk: '<path d="M5 6h14v10H10l-4 3v-3H5z"/>',
+    help: '<circle cx="12" cy="12" r="8"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.7.3-1 .8-1 1.5M12 16.4v.1"/>',
+  };
+  const icon = (name) => {
+    const el = h("span", { class: `pf-ic ${name}`, "aria-hidden": "true" });
+    el.innerHTML = `<svg viewBox="0 0 24 24">${ICON[name]}</svg>`;
+    return el;
+  };
+  // 묶음 하나: 제목 + 줄들. 줄은 왼쪽에 이름, 오른쪽에 조작.
+  const group = (title, ...rows) => h("section", { class: "pf-group" }, title ? h("h3", null, title) : null, h("div", { class: "pf-card" }, ...rows));
+  const row = (label, sub, control, cls = "") => h("label", { class: `pf-row ${cls}` }, h("span", { class: "pf-label" }, label, sub ? h("small", null, sub) : null), control);
+  const copy = async (text) => { try { await navigator.clipboard.writeText(text); toast("명령을 복사했어요"); } catch (e) { toast("복사하지 못했어요", { error: true }); } };
+
   async function open() {
     let s;
     try { s = await (await fetch("/api/settings")).json(); } catch (e) { toast("설정을 불러오지 못했어요", { error: true }); return; }
     let provider = s.provider;
     const a = s.api;
     let presetId = a.preset;
-    const grid = h("div", { class: "st-grid", role: "radiogroup", "aria-label": "API 업체" });
-    const base = h("input", { class: "st-input", type: "text", value: a.base_url, placeholder: "https://api.deepseek.com" });
-    const model = h("input", { class: "st-input", type: "text", value: a.model, placeholder: "deepseek-chat" });
-    const key = h("input", { class: "st-input", type: "password", autocomplete: "off" });
-    const keyRow = h("label", null, h("span", null, "API 키"), key);
-    const hint = h("p", { class: "st-note" });
+
+    const vendor = h("select", { class: "pf-select", onchange: () => pickPreset(vendor.value) },
+      ...Object.entries(s.presets).map(([id, p]) => h("option", { value: id, selected: id === a.preset || null }, `${p.label}${(s.keys[id] || {}).hasKey && !p.nokey ? " · 키 저장됨" : ""}`)));
+    const key = h("input", { class: "pf-input", type: "password", autocomplete: "off" });
+    const model = h("input", { class: "pf-input", type: "text", value: a.model, placeholder: "deepseek-chat" });
+    const base = h("input", { class: "pf-input", type: "text", value: a.base_url, placeholder: "https://api.deepseek.com" });
+    const keyRow = row("API 키", null, key);
+    const vendorRow = row("업체", " ", vendor);
     function pickPreset(id, initial) {
       presetId = id;
       const p = s.presets[id], k = s.keys[id] || {};
       if (!initial) { base.value = p.base_url; model.value = p.model; }
       key.value = "";
-      adv.open = id === "custom";
       keyRow.hidden = !!p.nokey;
-      key.placeholder = k.hasKey && !p.nokey ? `저장됨 ····${k.tail}${k.fromEnv ? " (환경변수)" : ""} · 바꾸려면 새 키 입력` : "API 키를 붙여 넣어 주세요";
-      hint.textContent = p.note ? `${p.label}: ${p.note}. 모델 이름은 업체가 바꿀 수 있으니 안 되면 직접 고쳐 주세요.` : "모델 이름은 업체가 바꿀 수 있으니 안 되면 직접 고쳐 주세요.";
-      for (const c of grid.children) { const on = c.dataset.id === id; c.classList.toggle("on", on); c.setAttribute("aria-checked", on); }
-    }
-    for (const [id, p] of Object.entries(s.presets)) {
-      const k = s.keys[id] || {};
-      grid.append(h("button", { type: "button", role: "radio", class: "st-chip", "data-id": id, onclick: () => pickPreset(id) },
-        h("b", null, p.label), k.hasKey && !p.nokey ? h("i", { class: "st-dot", title: "키가 저장돼 있어요" }) : null));
+      key.placeholder = k.hasKey && !p.nokey ? `저장됨 ····${k.tail}${k.fromEnv ? " (환경변수)" : ""}` : "키를 붙여 넣으세요";
+      vendorRow.querySelector("small").textContent = p.note || "";
     }
 
-    const wraps = {};
-    const opt = (id, title, sub, extra) => {
-      const wrap = h("div", { class: "st-card" }, h("label", { class: "st-opt" },
-        h("input", { type: "radio", name: "prov", value: id, checked: provider === id || null, onchange: () => { provider = id; paint(); } }),
-        h("div", null, h("b", null, title), h("small", null, sub))), extra);
-      wraps[id] = wrap; return wrap;
-    };
-    const adv = h("details", { class: "st-adv" }, h("summary", null, "고급: 주소·모델 바꾸기"),
-      h("label", null, h("span", null, "주소"), base), h("label", null, h("span", null, "모델"), model));
-    const apiBox = h("div", { class: "st-fields" },
-      grid, keyRow, adv, hint,
-      h("p", { class: "st-note" }, "키는 업체별로 이 컴퓨터의 데이터 폴더에만 저장되고 화면에는 끝 4자리만 보여요. 공고 본문 외의 내 정보는 보내지 않아요."));
-    const ccBox = h("p", { class: "st-note" }, "이 컴퓨터에 설치·로그인된 Claude Code를 써요. 직무분석·지원전략까지 만들지만 몇 분 걸리고 구독 사용량을 써요. 결과는 대시보드 md에 기록돼요.");
-    const noneNote = h("span");
-    function paint() {
-      apiBox.hidden = provider !== "api"; ccBox.hidden = provider !== "claude-code"; noneNote.hidden = provider !== "none";
-      for (const [id, w] of Object.entries(wraps)) w.classList.toggle("on", id === provider);
+    const MODES = [
+      ["claude-code", "Claude Code", s.claudeCode ? "API 키 없이 · 몇 분 걸리고 구독 사용량을 써요" : "claude 명령을 찾지 못했어요. 설치하고 로그인해 주세요"],
+      ["api", "API", "몇 초 · 공고 한 건에 1원 안팎"],
+      ["none", "AI 없이", "규칙으로 읽고 등록 전에 직접 고쳐요"],
+    ];
+    const modeRows = MODES.map(([id, title, sub]) => row(title, sub,
+      h("input", { type: "radio", class: "pf-radio", name: "prov", value: id, checked: provider === id || null, onchange: () => { provider = id; paint(); } })));
+    const auto = h("input", { type: "checkbox", role: "switch", class: "pf-switch", checked: s.autoDeep || null, disabled: !s.claudeCode || null });
+    const apiGroup = group("API",
+      vendorRow, keyRow, row("모델", null, model), row("주소", null, base),
+      row("직무분석·지원전략 자동 작성", "등록한 뒤 Claude Code가 이어서 써요", auto));
+    const apiNote = h("p", { class: "pf-foot-note" }, "키는 이 컴퓨터에만 저장돼요. 분석할 때는 공고 본문만, 자소서는 'AI로 잇기'를 누를 때 고른 문단만 보내요.");
+    function paint() { apiGroup.hidden = apiNote.hidden = provider !== "api"; }
+
+    const themeRow = row("테마", null, h("select", { class: "pf-select", onchange: (e) => setTheme(e.target.value) },
+      ...[["system", "시스템"], ["light", "라이트"], ["dark", "다크"]].map(([v, n]) => h("option", { value: v, selected: themeChoice() === v || null }, n))));
+
+    const PAGES = [
+      ["ai", "AI 연결", [group("공고를 읽는 방법", ...modeRows), apiGroup, apiNote]],
+      ["look", "화면", [group(null, themeRow)]],
+      ["talk", "말로 시키기", [group("Claude Code",
+        h("div", { class: "pf-block" }, h("p", null, "터미널에 한 번 붙여 넣으면 “이 공고 넣어 줘”처럼 말로 시킬 수 있어요."),
+          h("pre", null, s.mcp), h("button", { type: "button", class: "btn btn-sm", onclick: () => copy(s.mcp) }, "명령 복사")))]],
+      ["help", "도움말", [group(null, row("시작 체크리스트", "어디까지 했는지 확인해요",
+        h("button", { type: "button", class: "btn btn-sm", onclick: () => { d.close(); Guide.open(); } }, "열기")))]],
+    ];
+
+    const msg = h("span", { class: "st-msg", role: "status" });
+    const foot = h("footer", { class: "pf-foot" }, msg,
+      h("button", { type: "button", class: "btn", onclick: () => d.close() }, "취소"),
+      h("button", { type: "button", class: "btn btn-primary", onclick: save }, "저장"));
+    const title = h("h2"), body = h("div", { class: "pf-body" });
+    const tabs = PAGES.map(([id, name]) => h("button", { type: "button", role: "tab", class: "pf-tab", onclick: () => show(id) }, icon(id), name));
+    function show(id) {
+      const i = PAGES.findIndex((p) => p[0] === id);
+      tabs.forEach((b, n) => b.setAttribute("aria-selected", String(n === i)));
+      title.textContent = PAGES[i][1];
+      body.replaceChildren(...PAGES[i][2]);
+      body.scrollTop = 0;
+      foot.hidden = id !== "ai";
     }
-    const auto = h("input", { type: "checkbox", checked: s.autoDeep || null, disabled: !s.claudeCode || null });
-    apiBox.append(h("label", { class: "st-check" }, auto, h("span", null, "등록한 뒤 Claude Code로 직무분석·지원전략도 자동 작성",
-      h("small", null, s.claudeCode ? "몇 분 걸리고 구독 사용량을 써요. 끄면 공고 상세 화면의 '깊게 분석' 버튼으로 필요할 때만 돌려요." : "Claude Code(claude 명령)가 설치돼 있지 않아요."))));
-    const msg = h("span", { class: "st-msg" });
-    const d = h("dialog", { class: "dlg dlg-settings" }, h("h2", null, "설정"), h("h3", null, "공고 넣기에 쓸 AI"),
-      opt("api", "API로 빠르게", "마감·회사·직무만 몇 초 만에 뽑아요. 비용은 공고 한 건에 1원 안팎이에요.", apiBox),
-      opt("none", "AI 없이", "링크나 공고 본문에서 회사·마감을 규칙으로 읽고, 틀린 곳은 직접 고쳐서 등록해요. 키도 비용도 필요 없어요.", h("p", { class: "st-note", id: "noneNote" }, "정확도는 AI보다 낮아서 등록 전에 항상 확인 창이 떠요.")),
-      opt("claude-code", "Claude Code로 깊게", "API 없이 Claude Code만 써요. API를 쓰더라도 공고마다 '깊게 분석' 버튼으로 언제든 돌릴 수 있어요.", ccBox),
-      h("h3", null, "에이전트 연동"),
-      h("div", { class: "st-card" }, h("b", null, "Claude Code가 이 앱을 직접 쓰게 하기"),
-        h("small", { class: "st-sub" }, "터미널에 한 번만 붙여 넣으면 \"이 공고 넣어 줘\", \"이번 주 마감 알려 줘\"를 에이전트에게 말로 시킬 수 있어요. API 키는 필요 없어요."),
-        h("pre", { class: "st-code" }, s.mcp),
-        h("button", { type: "button", class: "btn-sm", onclick: async () => { try { await navigator.clipboard.writeText(s.mcp); toast("명령을 복사했어요"); } catch (e) { toast("복사하지 못했어요", { error: true }); } } }, "명령 복사")),
-      h("div", { class: "dlg-actions" }, msg,
-        h("button", { type: "button", class: "btn", onclick: () => { d.close(); Guide.open(); } }, "시작 가이드"),
-        h("button", { type: "button", class: "btn", onclick: () => d.close() }, "닫기"),
-        h("button", { type: "button", class: "btn btn-primary", onclick: save }, "저장")));
+    const d = h("dialog", { class: "dlg dlg-prefs", "aria-label": "설정" },
+      h("nav", { class: "pf-nav", role: "tablist", "aria-label": "설정 항목" }, h("p", null, "설정"), ...tabs),
+      h("div", { class: "pf-main" },
+        h("header", { class: "pf-head" }, title, h("button", { type: "button", class: "pf-close", "aria-label": "닫기", onclick: () => d.close() }, "✕")),
+        body, foot));
     async function save() {
       try {
         await api("/api/settings/save", { provider, autoDeep: auto.checked, api: { preset: presetId, base_url: base.value, model: model.value, key: key.value } });
         toast("설정을 저장했어요"); d.close();
-        if (window.Intake && Intake.refresh) Intake.refresh();
+        Intake.refresh();
       } catch (e) { msg.textContent = e.message; }
     }
     d.addEventListener("close", () => d.remove());
-    document.body.append(d); pickPreset(a.preset, true); paint(); d.showModal();
+    document.body.append(d); pickPreset(a.preset, true); paint(); show("ai"); d.showModal();
   }
   return { open };
 })();
@@ -143,7 +165,7 @@ const Manual = (() => {
           try {
             await api("/api/posting/add", { company: company.value.trim(), role: role.value.trim(), deadline_date: date.value || null, deadline_time: time.value || null,
               rolling: rolling.checked, url: url.value.trim() || null, next: next.value.trim(), summary: pre.summary || "" });
-            toast("공고를 등록했어요"); d.close(); if (window.App) App.reload("job");
+            toast("공고를 등록했어요"); d.close(); App.reload("job");
           } catch (e) { msg.textContent = e.message; }
         } }, "등록")));
     d.addEventListener("close", () => d.remove());

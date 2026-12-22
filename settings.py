@@ -57,7 +57,11 @@ def load() -> dict:
     if old.get("key") and preset not in keys:  # 예전 형식(키 하나)을 옮긴다
         keys[preset] = old["key"]
     api = {"preset": preset, "base_url": old.get("base_url") or p["base_url"], "model": old.get("model") or p["model"], "keys": keys}
-    return {"provider": d.get("provider") or "api", "autoDeep": bool(d.get("autoDeep")), "api": api}
+    provider = d.get("provider")
+    if not provider:  # 고른 적이 없고 API 키도 없으면, 설치된 Claude Code 를 바로 쓴다
+        has_key = keys.get(preset) or os.environ.get(p["env"] or "", "")
+        provider = "claude-code" if not has_key and shutil.which("claude") else "api"
+    return {"provider": provider, "autoDeep": bool(d.get("autoDeep")), "api": api}
 
 
 def key_for(s: dict) -> str:

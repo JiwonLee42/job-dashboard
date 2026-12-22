@@ -4,7 +4,7 @@
   1) 환경변수 DEEPSEEK_API_KEY
   2) 이 폴더의 `.env` 파일 한 줄:  DEEPSEEK_API_KEY=sk-...   (.gitignore 에 들어 있다)
 모델은 DEEPSEEK_MODEL(기본 deepseek-chat). 공고 한 건은 입력 몇천 토큰이라 비용은 거의 들지 않는다.
-공고 본문 외에 내 정보(이력서·자소서 등)는 보내지 않는다.
+공고 분석에는 공고 본문만 보낸다. 자소서 문단은 조립 창에서 'AI로 잇기'를 누를 때만, 고른 것만 보낸다.
 """
 import json
 import os
@@ -98,18 +98,18 @@ def _count(tin: int, tout: int):
     _usage_file().write_text(json.dumps(d), encoding="utf-8")
 
 
-def chat_json(system: str, user: str, max_tokens: int = 900) -> dict:
+def chat_text(system: str, user: str, max_tokens: int = 4000, as_json: bool = False, timeout: int = 180) -> str:
     key = _key()
     if not key:
         raise LLMError(409, status()["detail"])
     body = {"model": model(), "temperature": 0, "max_tokens": max_tokens,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
-    if _preset().get("json"):
+    if as_json and _preset().get("json"):
         body["response_format"] = {"type": "json_object"}
     req = urllib.request.Request(f"{base_url()}/chat/completions", data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
     try:
-        with urllib.request.urlopen(req, timeout=60) as r:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
             res = json.loads(r.read())
     except urllib.error.HTTPError as e:
         who = _preset()["label"]
@@ -121,9 +121,13 @@ def chat_json(system: str, user: str, max_tokens: int = 900) -> dict:
     u = res.get("usage") or {}
     _count(int(u.get("prompt_tokens", 0)), int(u.get("completion_tokens", 0)))
     try:
-        content = res["choices"][0]["message"]["content"] or ""
+        return res["choices"][0]["message"]["content"] or ""
     except (KeyError, IndexError, TypeError):
         raise LLMError(502, "AI 답변을 읽지 못했어요. 다시 시도해 주세요")
+
+
+def chat_json(system: str, user: str, max_tokens: int = 900) -> dict:
+    content = chat_text(system, user, max_tokens, as_json=True, timeout=60)
     try:
         return json.loads(content)
     except ValueError:  # JSON 모드가 없는 업체는 코드블록이나 설명이 붙어 올 수 있어 첫 JSON 객체만 꺼낸다
