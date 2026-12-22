@@ -20,7 +20,7 @@ const Job = (() => {
   ];
   const FILTER_STAGES = { active: ["todo", "drafting"] }; // 필터 값: all | active | 단계 id | dropped
 
-  const S = { filter: "all", range: "28", undoable: new Set(), tab: localStorage.getItem("jobTab") || "now", view: localStorage.getItem("ledgerView") || "table" };
+  const S = { filter: "all", range: "all", undoable: new Set(), tab: localStorage.getItem("jobTab") || "now", view: localStorage.getItem("ledgerView") || "table" };
   const data = () => state.job;
 
   /* ---------- 계산 ---------- */
@@ -119,16 +119,16 @@ const Job = (() => {
 
   function renderSchedule(groups) {
     const sub = $("#scheduleSub"), wrap = $("#rulerWrap"), empty = $("#scheduleEmpty"), hint = $("#rangeHint");
-    $$("#range .sgb").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.range === S.range)));
     hint.hidden = true;
     empty.hidden = true;
-    if (!groups.length) {
+    if (!groups.length && !undatedPosts().length) {
       sub.textContent = "예정된 마감이 없습니다";
       wrap.hidden = true;
       empty.hidden = false;
       empty.textContent = "상시채용 공고와 마감이 지난 공고는 아래 목록에서 확인하세요.";
       return;
     }
+    if (!groups.length) { sub.textContent = ""; wrap.hidden = false; renderAgenda([]); return; }
     const first = groups[0];
     const when = first.days <= 1 ? whenWord(first.days) : `${first.date.getMonth() + 1}월 ${first.date.getDate()}일(${WEEKDAY[first.date.getDay()]})`;
     const soonest = first.items[0];
@@ -153,63 +153,36 @@ const Job = (() => {
       empty.textContent = "선택한 범위 안에는 마감이 없습니다.";
       return;
     }
-    renderRuler(visible, limit);
+    renderAgenda(visible);
   }
 
-  function renderRuler(groups, limit) {
+  const undatedPosts = () => posts().filter((p) => (p._stage === "todo" || p._stage === "drafting") && !deadlineEnd(p));
+  const agendaItem = (p, meta, chip) => h("li", null, h("button", { type: "button", class: "ag-item", "data-id": p.id, onclick: () => Focus.select(p, true) },
+    h("span", { class: "ag-who" }, h("b", null, p.company), h("small", null, p.role || "직무 미정")),
+    h("span", { class: "ag-meta" }, ...meta.map((m) => h("small", null, m))), chip));
+
+  /* 마감 일정: 주 단위로 묶은 날짜순 목록 */
+  function renderAgenda(groups) {
     const today0 = startOfDay(state.now);
-    const last = groups[groups.length - 1].date;
-    const total = limit === Infinity ? Math.max(28, dayDiff(last, today0) + 2) : limit;
-    const ruler = $("#ruler");
-    ruler.replaceChildren();
-    ruler.style.setProperty("--days", total);
-    ruler.classList.toggle("dense", total > 35);
-    for (let i = 0; i < total; i++) {
-      const d = addDays(today0, i), dow = d.getDay();
-      const cls = ["day", dow === 1 && "mon", (dow === 0 || dow === 6) && "off"].filter(Boolean).join(" ");
-      ruler.append(h("div", { class: cls, title: mdw(d) }, h("span", { class: "n" }, d.getDate()), dow === 1 && h("span", { class: "m" }, `${d.getMonth() + 1}월`)));
+    const monday = addDays(today0, -((today0.getDay() + 6) % 7));
+    const weekOf = (d) => Math.floor(dayDiff(d, monday) / 7);
+    const weekName = (n) => (n === 0 ? "이번 주" : n === 1 ? "다음 주" : "그 뒤");
+    const weeks = new Map();
+    for (const g of groups) {
+      const name = weekName(weekOf(g.date));
+      (weeks.get(name) || weeks.set(name, []).get(name)).push(g);
     }
-    const nowFrac = (state.now.getHours() * 60 + state.now.getMinutes()) / 1440;
-    ruler.append(h("div", { class: "now-mark", style: `left:${(nowFrac / total) * 100}%`, "aria-hidden": "true" }, h("span", null, "지금")));
-
-    const cols = $("#cols");
-    cols.replaceChildren();
-    groups.forEach((g, i) => {
-      const u = urgency(g.days), multi = g.items.length > 1, label = `${mdw(g.date)} 마감 ${g.items.length}건`;
-      ruler.append(h("button", {
-        type: "button", class: `dot${multi ? " multi" : ""}`, "data-g": i, "aria-label": label, title: label,
-        style: `left:${((g.days + 0.5) / total) * 100}%;--c:${u.color};--i:${i}`,
-        onclick: () => $(`.col[data-g="${i}"]`).scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" }),
-      }, multi ? g.items.length : null));
-      cols.append(h("section", { class: "col", "data-g": i, style: `--c:${u.color}`, "aria-label": label },
-        h("div", { class: "col-head" }, h("span", { class: "col-date" }, mdw(g.date)), h("span", { class: "col-when" }, whenWord(g.days))),
-        h("div", { class: "col-list" }, g.items.map((p) =>
-          h("a", { class: "col-item", href: `#p-${data().postings.indexOf(p)}`, onclick: (e) => { e.preventDefault(); jumpTo(p); } },
-            h("b", null, p.company), h("small", null, p.role),
-            h("small", { class: "meta" }, `${p.deadline.time || "시각 확인 필요"} · 자소서 ${p.essay || "확인 필요"}`))))));
-    });
-    requestAnimationFrame(drawLeaders);
+    $("#cols").replaceChildren(...[...weeks].map(([name, list]) => h("section", { class: "ag-week" },
+      h("h3", null, name, h("small", null, `${list.reduce((n, g) => n + g.items.length, 0)}건`)),
+      ...list.map((g) => h("div", { class: `ag-day${g.days === 0 ? " today" : ""}` },
+        h("div", { class: "ag-date" }, h("b", null, `${g.date.getMonth() + 1}.${g.date.getDate()}`), h("small", null, `${WEEKDAY[g.date.getDay()]}요일`)),
+        h("ul", null, ...g.items.map((p) => agendaItem(p, [`${p.deadline.time || "시각 미확인"}까지`, p.essay ? `자소서 ${p.essay}` : "자소서 확인 필요"],
+          h("span", { class: `dchip ${urgency(g.days).cls}` }, g.days === 0 ? "오늘" : `D-${g.days}`)))))))));
+    const rest = undatedPosts();
+    if (rest.length) $("#cols").append(h("section", { class: "ag-week" }, h("h3", null, "날짜 없음", h("small", null, `${rest.length}건`)),
+      h("div", { class: "ag-day" }, h("div", { class: "ag-date" }), h("ul", null, ...rest.map((p) => agendaItem(p, [], h("span", { class: "dchip" }, p.deadline.kind === "rolling" ? "상시" : "미정")))))));
   }
 
-  function drawLeaders() {
-    const sv = $("#leaders"), wrap = $("#rulerWrap");
-    if (!sv || !wrap) return;
-    sv.replaceChildren();
-    if (wrap.hidden || $("#page-job").hidden || matchMedia("(max-width: 640px)").matches) return;
-    const box = wrap.getBoundingClientRect();
-    if (!box.width) return;
-    sv.setAttribute("viewBox", `0 0 ${box.width} ${box.height}`);
-    $$(".dot").forEach((dot) => {
-      const i = dot.dataset.g, col = $(`.col[data-g="${i}"]`);
-      if (!col) return;
-      const a = dot.getBoundingClientRect(), b = col.getBoundingClientRect();
-      const x1 = a.left + a.width / 2 - box.left, y1 = a.bottom - box.top;
-      const x2 = Math.min(Math.max(b.left + 24, a.left + a.width / 2), b.right - 24) - box.left, y2 = b.top - box.top;
-      const path = svg("path", { d: `M${x1} ${y1} L${x2} ${y2}`, stroke: getComputedStyle(dot).getPropertyValue("--c") });
-      path.style.setProperty("--i", i);
-      sv.append(path);
-    });
-  }
 
   /* ---------- 지금 할 일 · 단계 · 진행률 ---------- */
 
@@ -341,7 +314,7 @@ const Job = (() => {
 
   function renderProcess() {
     const all = data().process || [], upcoming = all.filter((e) => !isPastEvent(e)), past = all.filter(isPastEvent).reverse();
-    $("#processSub").textContent = all.length ? `앞으로 ${upcoming.length}건 · 대시보드.md의 ‘전형 일정’ 표` : "대시보드.md의 ‘전형 일정’ 표를 읽습니다";
+    $("#processSub").textContent = all.length ? `앞으로 ${upcoming.length}건` : "잡힌 면접과 시험이 여기에 보여요";
     $("#processList").replaceChildren(...upcoming.map(processRow));
     const empty = $("#processEmpty");
     empty.hidden = upcoming.length > 0;
@@ -415,7 +388,7 @@ const Job = (() => {
     return h("div", { class: `tr body${p._stage === DROPPED ? " is-dropped" : ""}`, id: `p-${i}`, role: "row",
       onclick: (e) => { if (!e.target.closest("a, button, input, select") && !String(getSelection())) Detail.open(p); } },
       h("div", { class: "who", role: "cell" }, h("span", { class: "st", style: `--c:${st.color}`, title: st.label }),
-        h("div", null, h("button", { type: "button", class: "who-open", title: "공고 상세 보기", onclick: () => Detail.open(p) }, p.company), p.priority && h("span", { class: "tag", title: "대시보드.md의 ‘우선순위 상’" }, "우선"), h("span", { class: "role", title: p.role }, p.role))),
+        h("div", null, h("button", { type: "button", class: "who-open", title: "공고 상세 보기", onclick: () => Detail.open(p) }, p.company), p.priority && h("span", { class: "tag", title: "우선순위 높음" }, "우선"), h("span", { class: "role", title: p.role }, p.role))),
       h("div", { class: "due", role: "cell" }, whenCell(p), nextProcessNote(p)),
       h("div", { class: "doc", role: "cell" },
         h("div", { class: "prep" }, ...prepSteps(p).map((s) => h("span", { class: `pr ${s.state}`, title: s.title }, PREP[s.label] || s.label)))),
@@ -562,7 +535,7 @@ const Job = (() => {
   document.addEventListener("click", (e) => { if (menuFor && !e.target.closest("#rowMenu") && !e.target.closest(".btn-sm")) closeMenu(false); });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape" && menuFor) closeMenu(true); });
   addEventListener("scroll", () => closeMenu(false), { passive: true });
-  addEventListener("resize", () => { closeMenu(false); requestAnimationFrame(drawLeaders); });
+  addEventListener("resize", () => closeMenu(false));
 
   function renderLog() {
     $("#logRows").replaceChildren(
@@ -666,7 +639,6 @@ const Job = (() => {
       const on = a.dataset.jobtab === t;
       a.classList.toggle("active", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
     });
-    if (t === "now") requestAnimationFrame(drawLeaders);
     if (t === "docs" && typeof Docs !== "undefined") Docs.load();
     if (t === "report" && typeof Docs !== "undefined") Docs.loadReport();
   }
@@ -680,13 +652,6 @@ const Job = (() => {
   setTimeout(() => setView(S.view)); // 데이터가 오기 전이면 renderLedger 가 그냥 돌아간다
 
   $("#reload").addEventListener("click", () => App.reload());
-  $("#range").addEventListener("click", (e) => {
-    const btn = e.target.closest(".sgb");
-    if (!btn || !data()) return;
-    S.range = btn.dataset.range;
-    renderSchedule(upcomingGroups());
-  });
-
   // 홈이 쓰는 취준 요약 숫자
   function summary() {
     const live = posts().filter((p) => p._stage !== DROPPED), c = (id) => live.filter((p) => p._stage === id).length;
@@ -695,7 +660,7 @@ const Job = (() => {
       submitted: c("submitted"), rejected: c("rejected"), lapsed: c("lapsed"), total: live.length };
   }
 
-  Pages.job = { render, show: () => requestAnimationFrame(drawLeaders) };
+  Pages.job = { render };
 
   return {
     // 다른 화면이 쓰는 것

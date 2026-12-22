@@ -54,7 +54,6 @@
         <a class="nav-item" href="#/job/posts" data-route="job" data-jobtab="posts"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M9 7.5V6a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 6v1.5M3.5 12.5h17"/></svg><span>공고</span></a>
         <a class="nav-item" href="#/job/docs" data-route="job" data-jobtab="docs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7L18.5 8v11a1.500 1.500 0 0 1-1.500 1.500H7A1.500 1.500 0 0 1 5.500 19V5A1.500 1.500 0 0 1 7 3.500z"/><path d="M9 12.500h6M9 16h4"/></svg><span>서류</span></a>
         <a class="nav-item" href="#/job/report" data-route="job" data-jobtab="report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19.500V12M12 19.500V5M19 19.500V9"/></svg><span>리포트</span></a>
-        <a class="nav-item" href="#/plan" data-route="plan"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="m8.500 12.200 2.500 2.400 4.600-5"/></svg><span>할 일</span></a>
       </nav>
       <div class="nav-foot">
         <button class="nav-item" type="button" onclick="Guide.open()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M9.700 9.500a2.400 2.400 0 1 1 3.300 2.200c-.700.300-1 .900-1 1.600M12 16.500h.01"/></svg><span>사용 가이드</span></button>
@@ -147,37 +146,23 @@
                 </div>
               </section>
               <section class="card dk-list" aria-label="지원 현황">
-                <div class="dk-segs" id="deskSegs" role="tablist" aria-label="현황 나눠 보기">
-                  <button type="button" role="tab" data-seg="posts">공고</button>
-                  <button type="button" role="tab" data-seg="schedule">마감 일정</button>
-                  <button type="button" role="tab" data-seg="todo">할 일</button>
-                  <button type="button" role="tab" data-seg="process">전형</button>
-                </div>
-                <div class="dk-pane" data-seg="posts" id="deskPosts"></div>
             <section class="dk-pane" data-seg="schedule" id="schedule" aria-labelledby="scheduleTitle">
               <div class="card-h">
                 <div>
                   <h2 id="scheduleTitle">마감 일정</h2>
                   <p class="card-sub" id="scheduleSub"></p>
                 </div>
-                <div class="sgb-group" id="range" role="group" aria-label="표시 범위">
-                  <button type="button" class="sgb" data-range="14">2주</button>
-                  <button type="button" class="sgb" data-range="28">4주</button>
-                  <button type="button" class="sgb" data-range="all">전체</button>
-                </div>
               </div>
               <div class="card-b">
                 <div class="ruler-wrap" id="rulerWrap">
-                  <div class="ruler" id="ruler" role="img" aria-label="마감 일정 눈금자"></div>
-                  <svg class="leaders" id="leaders" aria-hidden="true"></svg>
-                  <div class="cols" id="cols"></div>
+                  <div class="ag" id="cols"></div>
                 </div>
                 <p class="hint" id="rangeHint" hidden></p>
                 <p class="empty-note" id="scheduleEmpty" hidden></p>
               </div>
             </section>
 
-            <section class="dk-pane" data-seg="todo" id="todo" aria-labelledby="todoTitle">
+            <section class="dk-pane" data-seg="todo" id="todo" aria-labelledby="todoTitle" hidden>
               <div class="card-h"><h2 id="todoTitle">지금 할 일</h2></div>
               <div id="todayPlan"></div>
               <ul class="feed" id="todoList"></ul>
@@ -191,10 +176,10 @@
             </div>
             <div class="proc" id="processList"></div>
             <p class="empty-note" id="processEmpty" hidden></p>
-            <details class="proc-past" id="processPast" hidden>
-              <summary>지난 일정 <span id="processPastN"></span></summary>
-              <div class="proc" id="processPastList"></div>
-            </details>
+            <div class="proc-past" id="processPast" hidden>
+              <button type="button" class="more" id="processPastMore">지난 일정 <span id="processPastN"></span> 더 보기</button>
+              <div class="proc" id="processPastList" hidden></div>
+            </div>
           </section>
               </section>
             </div>
@@ -249,7 +234,7 @@
           </section>
 
           <section class="card" data-tab="docs" id="versions" aria-labelledby="versionsTitle">
-            <div class="card-h"><div><h2 id="versionsTitle">내 서류</h2><p class="card-sub" id="versionsSub">원본을 챙기고, 낸 파일의 결과를 확인해요</p></div></div>
+            <div class="card-h"><div><h2 id="versionsTitle">내 서류</h2><p class="card-sub" id="versionsSub"></p></div></div>
             <div class="card-b" id="versionsBody"><p class="empty-note">불러오는 중…</p></div>
           </section>
 
@@ -261,7 +246,6 @@
           <section class="card" data-tab="posts" id="log" aria-labelledby="logTitle">
             <div class="card-h"><h2 id="logTitle">제출·결과 기록</h2></div>
             <div class="table" id="logRows"></div>
-            <p class="card-note">제출일은 해당 공고의 마감일 기준으로 적은 값입니다. 실제 제출일이 다르면 <code>00_마스터_현황/대시보드.md</code>를 고쳐주세요.</p>
           </section>
 
         </section>

@@ -14,6 +14,7 @@ import time
 import edit
 import intake
 import llm
+import osinfo
 
 TIMEOUT = 5 * 60
 SYSTEM = "너는 지원자가 직접 쓴 자소서 문단을 매끄럽게 이어 주는 편집자다. 없는 경험, 수치, 성과를 만들지 않는다. 완성된 본문만 출력한다."
@@ -70,11 +71,11 @@ def save(body: dict) -> dict:
 
 
 def _claude(prompt: str) -> str:
-    cmd = ["claude", "-p", "--tools", "", "--disable-slash-commands", "--strict-mcp-config",
+    cmd = [osinfo.command("claude"), "-p", "--tools", "", "--disable-slash-commands", "--strict-mcp-config",
            "--no-session-persistence", "--system-prompt", SYSTEM]
     with tempfile.TemporaryDirectory() as empty:
         try:
-            r = subprocess.run(cmd, input=prompt, cwd=empty, capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT)
+            r = subprocess.run(cmd, input=prompt, cwd=empty, capture_output=True, text=True, encoding="utf-8", timeout=TIMEOUT, **osinfo.QUIET)
         except subprocess.TimeoutExpired:
             raise EssayError(504, "시간이 너무 오래 걸려 멈췄어요. 다시 시도해 주세요")
         except OSError as exc:

@@ -16,6 +16,7 @@ import time
 import uuid
 
 import llm
+import osinfo
 import parse
 import settings
 import store
@@ -25,7 +26,11 @@ ALLOWED_TOOLS = "Read Write Edit Glob Grep WebFetch WebSearch Skill"
 EXTRA = (
     "\n\n이 실행은 대시보드 화면의 '공고 넣기' 버튼에서 왔다. 사용자에게 되물을 수 없으니 "
     "확인이 필요한 결정(예: 지금 할 일 교체)은 하지 말고 마지막 보고에 '확인 필요'로 적어라. "
-    "공고 본문이 이미지라 읽지 못하면 읽은 만큼만 쓰고 그 사실을 보고에 적어라."
+    "공고 본문이 이미지라 읽지 못하면 읽은 만큼만 쓰고 그 사실을 보고에 적어라. "
+    "지원전략의 '경험 우선순위'는 한 줄에 '1. **프로젝트명**: 핵심 메시지: (추천 이유) 근거: (공고의 어떤 요건을, 내 경험 문서의 어떤 기록이 뒷받침하는지)' 형식으로 써라. "
+    "근거를 댈 수 없는 프로젝트는 추천하지 마라. 목록 항목은 마침표 없이 개조식으로 써라. "
+    "화면에 그대로 보이는 글이니 보기 좋게 정리해라: 한 항목에 한 가지만, 40자 안팎의 짧은 한 줄, 문단 대신 목록과 소제목, "
+    "긴 설명은 아래 줄로 나누고, 같은 말 반복과 따옴표, 파일 경로, 내부 용어는 빼라."
 )
 
 _jobs = {}
@@ -74,16 +79,22 @@ def _tool_label(block: dict) -> str:
 
 
 def _run(job: dict, text: str):
+    prompt = f"/job-application-intake {text}{EXTRA}"
     cmd = [
-        "claude", "-p", f"/job-application-intake {text}{EXTRA}",
+        osinfo.command("claude"), "-p", *([] if osinfo.WINDOWS else [prompt]),
         "--output-format", "stream-json", "--verbose",
         "--permission-mode", "acceptEdits",
         "--allowedTools", ALLOWED_TOOLS, "--disallowedTools", "Bash",
         "--no-session-persistence",
     ]
+    # 여러 줄 지시는 명령 인자 대신 입력으로 넘긴다 (윈도우의 .cmd 는 줄바꿈 있는 인자를 자른다)
     try:
         proc = subprocess.Popen(cmd, cwd=parse.ROOT, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                stdin=subprocess.DEVNULL, text=True, encoding="utf-8")
+                                stdin=subprocess.PIPE if osinfo.WINDOWS else subprocess.DEVNULL,
+                                text=True, encoding="utf-8", **osinfo.QUIET)
+        if osinfo.WINDOWS:
+            proc.stdin.write(prompt)
+            proc.stdin.close()
     except OSError as exc:
         job.update(status="failed", error=f"Claude Code를 실행하지 못했습니다: {exc}")
         return

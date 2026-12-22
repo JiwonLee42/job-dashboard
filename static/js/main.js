@@ -3,7 +3,7 @@
 
 const App = (() => {
   const ENDPOINTS = { job: "/api/job", study: "/api/study", plan: "/api/plan", portfolio: "/api/portfolio", routine: "/api/routine", intern: "/api/intern" };
-  const NAMES = { job: "취준(대시보드.md)", study: "공부 아카이브", plan: "계획 폴더", portfolio: "포트폴리오(01_portfolio/experiences)", routine: "루틴", intern: "인턴관리(업무 폴더)" };
+  const NAMES = { job: "공고", study: "공부 아카이브", plan: "계획 폴더", portfolio: "포트폴리오", routine: "루틴", intern: "인턴관리(업무 폴더)" };
 
   const NO_SERVER = "서버에 연결할 수 없습니다";
   const RAW = {}; // 마지막으로 받은 응답 원문. 같으면 다시 그리지 않는다
@@ -148,7 +148,6 @@ const App = (() => {
     if (!q) return Focus.commands();  // 비어 있으면 명령 목록을 보여준다
     const hit = (...xs) => xs.join(" ").toLowerCase().includes(q), out = Focus.commands().filter((c) => hit(c.title, c.sub));
     if (state.job) for (const p of Job.postings()) if (p._stage !== Job.DROPPED && hit(p.company, p.role, p.next)) out.push({ tag: "취업", title: p.company, sub: `${p.role} · ${Job.stageLabel(p._stage)}`, go: () => Job.jumpTo(p) });
-    if (Plan.ok()) for (const t of Plan.tasks()) if (!t.auto && hit(t.task, t.cat)) out.push({ tag: "할 일", title: t.task, sub: `${t.date ? mdw(parseDate(t.date)) : "기한 없음"}${t.done ? " · 완료" : ""}`, go: () => goto("plan") });
     // 공부·프로젝트 검색은 화면을 숨기면서 뺐다
     return out.slice(0, 14);
   }

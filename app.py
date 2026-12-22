@@ -1,7 +1,7 @@
 """job-dashboard 데스크톱 앱 실행기. 서버를 안에서 띄우고 앱 창(WebView)으로 보여 준다.
 
 첫 실행에 문서 폴더(~/Documents/커리어보드)를 새로 만들거나 기존 폴더를 한 번 고른다.
-설정과 처리 기록은 ~/Library/Application Support/job-dashboard/ 에 둔다.
+설정과 처리 기록은 맥은 ~/Library/Application Support/job-dashboard/, 윈도우는 %APPDATA%\\job-dashboard\\ 에 둔다.
 폴더를 바꾸려면 그 안의 config.json 을 지우고 다시 실행한다.
 """
 import json
@@ -16,8 +16,10 @@ from pathlib import Path
 
 import webview
 
+import osinfo
+
 APP = "job-dashboard"
-SUPPORT = Path.home() / "Library" / "Application Support" / APP
+SUPPORT = osinfo.support_dir(APP)
 CONFIG = SUPPORT / "config.json"
 DASH_REL = Path("00_마스터_현황") / "대시보드.md"
 WORKSPACE = Path.home() / "Documents" / "커리어보드"
@@ -62,10 +64,32 @@ def _osa(script: str) -> str:
 
 
 def _alert(msg: str):
+    if osinfo.WINDOWS:
+        import ctypes
+        ctypes.windll.user32.MessageBoxW(None, msg, APP, 0x30)
+        return
     _osa(f'display dialog "{msg}" with title "{APP}" buttons {{"확인"}} default button 1')
 
 
+def _ask_fresh() -> bool:
+    """새로 시작하면 True, 기존 폴더를 고르겠다면 False."""
+    if osinfo.WINDOWS:
+        import ctypes
+        text = "문서 폴더에 커리어보드 폴더를 새로 만들까요?\n아니요를 누르면 기존 폴더를 고릅니다."
+        return ctypes.windll.user32.MessageBoxW(None, text, APP, 0x24) == 6
+    answer = _osa(f'button returned of (display dialog "새로 시작하면 문서 폴더에 커리어보드 폴더를 만들어요." with title "{APP}" buttons {{"기존 폴더 고르기", "새로 시작"}} default button "새로 시작")')
+    return answer != "기존 폴더 고르기"
+
+
 def _pick_root():
+    if osinfo.WINDOWS:
+        import tkinter
+        from tkinter import filedialog
+        win = tkinter.Tk()
+        win.withdraw()
+        out = filedialog.askdirectory(title="문서 폴더를 골라 주세요 (00_마스터_현황 폴더가 들어 있는 곳)")
+        win.destroy()
+        return Path(out) if out else None
     out = _osa('POSIX path of (choose folder with prompt "문서 폴더를 골라 주세요 (00_마스터_현황 폴더가 들어 있는 곳)")')
     return Path(out) if out else None
 
@@ -96,7 +120,7 @@ def _root() -> Path:
     if (DEMO_ROOT / DASH_REL).is_file():  # 저장소에서 바로 실행하면 가짜 데이터를 보여 준다
         _remember(DEMO_ROOT)
         return DEMO_ROOT
-    if not _osa(f'button returned of (display dialog "새로 시작하면 문서 폴더에 커리어보드 폴더를 만들어요." with title "{APP}" buttons {{"기존 폴더 고르기", "새로 시작"}} default button "새로 시작")') == "기존 폴더 고르기":
+    if _ask_fresh():
         root = _new_workspace()
         _remember(root)
         return root
@@ -126,8 +150,10 @@ def _free_port() -> int:
 
 
 def main():
-    # Finder에서 열면 셸 PATH가 없어 claude 명령을 못 찾는다
-    os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", ""), str(Path.home() / ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin"])
+    # 창 없는 윈도우 앱은 출력 통로가 없어 print 가 멈춘다
+    sys.stdout = sys.stdout or open(os.devnull, "w", encoding="utf-8")
+    sys.stderr = sys.stderr or open(os.devnull, "w", encoding="utf-8")
+    os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", ""), *osinfo.extra_paths()])
     if "--test-notification" in sys.argv:  # 묶은 앱에서 알림이 되는지 확인할 때 쓴다
         import notify_mac
         SUPPORT.mkdir(parents=True, exist_ok=True)

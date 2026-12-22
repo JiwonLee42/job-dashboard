@@ -99,30 +99,30 @@ const Detail = (() => {
     if (current) paint(current, current.doc ? cache.get(current.doc) || null : null);
   }
 
+  const trim = (s) => String(s || "").replace(/[.。]\s*$/, "");
   function body(p, d, err) {
-    const tasks = tasksFor(p);
     const events = Job.process().filter((e) => e.id === p.id);
     const log = p.log || [];
     const subs = (d && d.submissions) || [];
     return [
       originalPreview(p),
       section("진행 상황", null, progress(p)),
-      section("할 일", tasks.length || null, tasks.length ? h("ul", { class: "pd-tasks" }, ...tasks.map((t) =>
-        h("li", { class: t.done ? "done" : "" }, h("span", { class: "pd-check", "aria-hidden": "true" }, t.done ? "✓" : ""), h("span", { class: "pd-t" }, t.label), h("small", null, t.when)))) : null),
       events.length ? section("전형 일정", events.length, h("ul", { class: "pd-list" }, ...events.map((e) => h("li", null, h("b", null, e.raw), ` ${e.kind}`, e.note ? h("small", null, e.note) : null)))) : null,
       err ? h("p", { class: "pd-empty" }, err) : !d ? h("p", { class: "pd-empty" }, "공고 폴더 문서를 읽는 중…") : [
-        section("공고 정보", null, d.info.length ? h("ul", { class: "pd-list" }, ...d.info.map((t) => h("li", null, t))) : null),
+        section("공고 정보", null, d.info.length ? h("ul", { class: "pd-list" }, ...d.info.map((t) => h("li", null, trim(t)))) : null),
         d.fit.rows.length ? section("Fit 진단", null, d.fit.verdict ? h("p", { class: "pd-verdict" }, d.fit.verdict) : null,
           h("ul", { class: "pd-fitrows" }, ...d.fit.rows.map((r) => h("li", null, h("span", null, r.area), h("b", null, r.score), r.why ? h("small", null, r.why) : null)))) : null,
-        section("내세울 프로젝트", d.experiences.length || null, d.experiences.length ? h("ul", { class: "pd-exp" }, ...d.experiences.map((x) => h("li", null, h("b", null, x.name), x.why ? h("span", null, x.why) : null))) : null),
+        section("AI 추천 프로젝트", d.experiences.length || null, d.experiences.length ? h("ul", { class: "pd-exp" }, ...d.experiences.map((x) => h("li", null, h("b", null, x.name),
+          ...[["추천 이유", x.why], ["근거", x.basis]].filter(([, v]) => v).map(([k, v]) => h("span", null, h("em", null, k), trim(v))),
+          x.why || x.basis ? null : h("span", null, "근거가 아직 없어요. AI 분석을 다시 실행해 주세요")))) : null),
         section("자소서 문항", d.questions.length || null, d.questions.length ? h("ol", { class: "pd-qs" }, ...d.questions.map((q) => h("li", null,
           h("p", null, q.question || q.title), h("small", null, [q.count && `${q.count}자 작성`, q.limit && `${q.limit}자 제한`].filter(Boolean).join(" / ") || "글자 수 미기록"),
           h("button", { type: "button", class: "btn-sm pd-assemble", onclick: () => Essay.open(p, d, q) }, "자소서 쓰기")))) : null,
           d.questionsDoc ? (() => { const l = Job.docLink(d.questionsDoc); return h("a", { class: "pd-more", href: l.href, target: l.external ? "_blank" : null }, "문항 문서 열기"); })() : null),
-        section("면접 예상 질문", d.interviewCount || null, d.interview.length ? h("ul", { class: "pd-list" }, ...d.interview.map((q) => h("li", null, q))) : null,
+        section("면접 예상 질문", d.interviewCount || null, d.interview.length ? h("ul", { class: "pd-list" }, ...d.interview.map((q) => h("li", null, trim(q)))) : null,
           d.interviewCount > d.interview.length ? h("p", { class: "pd-more-t" }, `외 ${d.interviewCount - d.interview.length}개`) : null,
           ...d.interviewDocs.map((rel) => { const l = Job.docLink(rel); return h("a", { class: "pd-more", href: l.href, target: l.external ? "_blank" : null }, `${fileName(rel)} 열기`); })),
-        section("준비 체크리스트", null, d.checklist.length ? h("ul", { class: "pd-list" }, ...d.checklist.map((t) => h("li", null, t))) : null),
+        section("준비 체크리스트", null, d.checklist.length ? h("ul", { class: "pd-list" }, ...d.checklist.map((t) => h("li", null, trim(t)))) : null),
       ],
       section("제출 기록", (log.length + subs.length) || null,
         log.length ? h("ul", { class: "pd-list" }, ...log.map((e) => h("li", null, h("b", null, e.date), ` ${e.event}`, e.next ? h("small", null, e.next) : null,
@@ -142,15 +142,11 @@ const Detail = (() => {
     panel.replaceChildren(h("div", { class: "pd-main" }, head(p, d), h("div", { class: "pd-body" }, ...body(p, d, err).flat().filter(Boolean))), ...(hasView ? [viewer(p)] : []));
   }
 
-  /* 넓은 화면의 목록에서는 화면을 덮지 않고 오른쪽에 붙여, 목록을 보며 공고를 바꿔 볼 수 있게 한다. */
-  const wide = matchMedia("(min-width: 1180px)");
+  /* 상세는 언제나 가운데 창이다. */
   function setDock() {
-    const tab = ($("#jobTabs [aria-selected=true]") || {}).dataset;
-    const on = !!current && !split && wide.matches && !$("#page-job").hidden && !!tab && tab.tab === "posts";
-    document.body.classList.toggle("pd-dock", on);
-    $("#pdPanel").setAttribute("aria-modal", String(!on));
+    document.body.classList.remove("pd-dock");
+    $("#pdPanel").setAttribute("aria-modal", "true");
   }
-  wide.addEventListener("change", setDock);
   function mark(p) {
     $$(".tr.body.sel").forEach((el) => el.classList.remove("sel"));
     const el = p && document.getElementById(`p-${Job.postings().indexOf(p)}`);
@@ -159,12 +155,14 @@ const Detail = (() => {
 
   /* 현황 오른쪽 자리에 같은 내용을 그린다. */
   const SIDE = {
-    todo: ["할 일", "전형 일정", "준비 체크리스트", "진행 상황"],
-    essay: ["자소서 문항", "내세울 프로젝트", "면접 예상 질문"],
+    todo: ["전형 일정", "준비 체크리스트", "진행 상황"],
+    essay: ["자소서 문항", "AI 추천 프로젝트", "면접 예상 질문"],
     info: ["공고 정보", "Fit 진단", "제출 기록", "문서"],
   };
-  const EMPTY = { todo: "남은 할 일이 없어요.", essay: "아직 정리한 문항이 없어요.", info: "아직 정리한 공고 정보가 없어요." };
-  async function mount(p, host, tab = "todo") {
+  const EMPTY = { todo: "아직 진행 기록이 없어요.", essay: "아직 정리한 문항이 없어요.", info: "아직 정리한 공고 정보가 없어요." };
+  SIDE.all = [...SIDE.todo, ...SIDE.essay, ...SIDE.info];
+  EMPTY.all = EMPTY.info;
+  async function mount(p, host, tab = "all") {
     host.dataset.pid = p.id;
     const put = (d, err) => {
       const all = body(p, d, err).flat().filter(Boolean), title = (el) => { const t = el.querySelector("h3"); return t ? t.firstChild.textContent : ""; };

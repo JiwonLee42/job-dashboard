@@ -1,14 +1,20 @@
-"""macOS 알림 센터로 보내기. pywebview 가 이미 쓰는 pyobjc 로 UserNotifications 를 불러온다.
+"""알림 보내기. 윈도우는 PowerShell 로, 맥은 알림 센터로 보낸다.
+
+맥: pywebview 가 이미 쓰는 pyobjc 로 UserNotifications 를 불러온다.
 
 앱 이름으로 뜨려면 .app 이 Apple 개발자 인증서로 서명돼 있어야 한다. 서명이 없는 빌드는 macOS 가 거절해서,
 그때는 osascript 로 보낸다(알림이 '스크립트 편집기' 이름으로 뜬다).
 """
+import os
 import subprocess
 import threading
 import uuid
 
-import objc
-from Foundation import NSBundle, NSObject
+import osinfo
+
+if not osinfo.WINDOWS:
+    import objc
+    from Foundation import NSBundle, NSObject
 
 _BLOCK_BOOL_ERR = {"retval": {"type": b"v"}, "arguments": {0: {"type": b"^v"}, 1: {"type": b"Z"}, 2: {"type": b"@"}}}
 _BLOCK_ERR = {"retval": {"type": b"v"}, "arguments": {0: {"type": b"^v"}, 1: {"type": b"@"}}}
@@ -45,7 +51,23 @@ def _load():
 
 
 def send(title: str, body: str, wait: float = 60) -> bool:
+    if osinfo.WINDOWS:
+        return _send_windows(title, body)
     return _send_native(title, body, wait) or _send_script(title, body)
+
+
+def _send_windows(title: str, body: str) -> bool:
+    # 글은 환경 변수로 넘겨서, 공고의 따옴표가 스크립트로 읽히지 않게 한다
+    script = ("Add-Type -AssemblyName System.Windows.Forms,System.Drawing;"
+              "$n = New-Object System.Windows.Forms.NotifyIcon;"
+              "$n.Icon = [System.Drawing.SystemIcons]::Information; $n.Visible = $true;"
+              "$n.ShowBalloonTip(10000, $env:NOTE_TITLE, $env:NOTE_BODY, 'Info');"
+              "Start-Sleep -Seconds 6; $n.Dispose()")
+    try:
+        return subprocess.run(["powershell", "-NoProfile", "-Command", script], capture_output=True, timeout=30,
+                              env={**os.environ, "NOTE_TITLE": title, "NOTE_BODY": body}, **osinfo.QUIET).returncode == 0
+    except (OSError, subprocess.TimeoutExpired):
+        return False
 
 
 def _send_script(title: str, body: str) -> bool:

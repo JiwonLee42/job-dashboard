@@ -10,6 +10,7 @@
 import json
 import os
 import shutil
+import sys
 
 import shlex
 from pathlib import Path
@@ -97,7 +98,7 @@ def codex_path() -> str:
 
 def mcp_command() -> str:
     here = Path(__file__).resolve().parent
-    parts = ["claude", "mcp", "add", "job-dashboard", "--", "python3", str(here / "mcp_server.py"),
+    parts = ["claude", "mcp", "add", "job-dashboard", "--", "python" if sys.platform == "win32" else "python3", str(here / "mcp_server.py"),
              "--md", str(parse.DASHBOARD), "--root", str(parse.ROOT), "--data-dir", str(edit.DATA_DIR)]
     return " ".join(shlex.quote(x) for x in parts)
 

@@ -1,0 +1,56 @@
+name: build
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  app:
+    strategy:
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows
+          - os: macos-latest
+            name: mac
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install pywebview pyinstaller pillow
+      - name: server starts
+        run: |
+          python demo/make_demo.py
+          python serve.py --port 4192 --md demo/vault/취준/00_마스터_현황/대시보드.md --root demo/vault/취준 --data-dir demo/.data &
+          sleep 5
+          curl -fsS http://127.0.0.1:4192/ > /dev/null
+          kill $!
+          git checkout -- demo
+      - run: pyinstaller --noconfirm --windowed --name job-dashboard --icon assets/icon.png --add-data "static:static" app.py
+      - name: zip (windows)
+        if: matrix.name == 'windows'
+        shell: pwsh
+        run: Compress-Archive -Path dist/job-dashboard -DestinationPath job-dashboard-windows.zip
+      - name: zip (mac)
+        if: matrix.name == 'mac'
+        run: ditto -c -k --keepParent dist/job-dashboard.app job-dashboard-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: job-dashboard-${{ matrix.name }}
+          path: job-dashboard-${{ matrix.name }}.zip
+      - name: attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" --generate-notes || true
+          gh release upload "$GITHUB_REF_NAME" job-dashboard-${{ matrix.name }}.zip --clobber

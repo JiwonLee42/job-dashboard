@@ -97,7 +97,11 @@ def _experiences(strategy: str, analysis: str):
         if m:
             name, rest = parse.clean(m.group(1)), parse.clean(m.group(2))
             msg = re.search(r"핵심 메시지\s*[:：]\s*(.+)", rest)
-            out.append({"name": name, "why": msg.group(1).strip() if msg else rest})
+            text = msg.group(1).strip() if msg else rest
+            why, _, basis = text.partition("근거:")
+            out.append({"name": name, "why": why.strip(" /·-"), "basis": basis.strip()})
+        elif out and re.match(r"\s+(?:[-*]\s+)?근거\s*[:：]", line):
+            out[-1]["basis"] = parse.clean(re.split(r"[:：]", line, maxsplit=1)[1])
     if out:
         return out
     seen = []

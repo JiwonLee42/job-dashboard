@@ -232,7 +232,6 @@ body.pd-dock #rows .tr > :nth-child(n+4) { display: none; }
 @media (max-width: 1160px) { #rows .tr { grid-template-columns: minmax(120px, 1fr) 124px 150px 72px; } #rows .tr > .next, #rows .tr.head > :nth-child(4) { display: none; } #rows .prep { gap: 8px; } }
 
 /* 서류: 버전 관리와 경험·문항을 나눠 본다. 버전 관리는 두 칸 */
-body:not([data-docs="bank"]) #bank { display: none !important; }
 body[data-docs="bank"] #versions { display: none !important; }
 #versions .card-h, #bank .card-h { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .dv-switch { flex: none; width: 220px; margin: 0; }
@@ -335,3 +334,77 @@ body.pd-dock #rows .tr { grid-template-columns: minmax(0, 1.2fr) 100px 164px; }
 #rows .due { min-width: 0; overflow: hidden; }
 body.pd-dock #rows .tr { grid-template-columns: minmax(0, 1fr) 148px 164px; }
 @media (max-width: 1160px) { #rows .tr { grid-template-columns: minmax(110px, 1fr) 140px 150px 36px; } }
+
+/* 마감 일정: 날짜순 목록 */
+.ag { display: grid; gap: 22px; }
+.ag-week h3 { margin: 0 0 6px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.ag-week h3 small { margin-left: 6px; font-size: 12px; }
+.ag-day { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 12px; padding: 6px 0; border-top: 1px solid var(--border-soft); }
+.ag-day ul { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.ag-date { display: grid; align-content: start; padding-top: 9px; }
+.ag-date b { font-size: 18px; font-weight: 500; color: var(--title); font-variant-numeric: tabular-nums; }
+.ag-date small { font-size: 12px; color: var(--muted); }
+.ag-day.today .ag-date b { color: var(--primary-text); }
+.ag-item { display: grid; grid-template-columns: minmax(0, 1fr) auto 52px; align-items: center; gap: 14px; width: 100%; padding: 9px 10px; border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ag-item:hover { background: var(--fill); }
+.ag-who, .ag-meta { display: grid; min-width: 0; }
+.ag-who b { font-size: 14px; font-weight: 500; color: var(--title); }
+.ag-who b, .ag-who small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ag-item small { font-size: 12px; color: var(--muted); }
+.ag-meta { justify-items: end; white-space: nowrap; }
+.ag-item .dchip { justify-self: end; margin: 0; }
+@media (max-width: 1280px) { .ag-item { grid-template-columns: minmax(0, 1fr) 52px; } .ag-meta { display: none; } }
+
+/* 탭 없이 이어 보기 */
+.dk-list .dk-pane + .dk-pane { margin-top: 26px; padding-top: 18px; border-top: 1px solid var(--border-soft); }
+.ag-item[aria-pressed="true"] { background: var(--fill); }
+.more { display: block; width: 100%; margin-top: 8px; padding: 9px; border: 0; border-radius: 12px; background: none; color: var(--primary-text); font: inherit; font-size: 13px; cursor: pointer; }
+.more:hover { background: var(--fill); }
+.more[hidden], #processPastList[hidden] { display: none; }
+
+/* 서류: 아이콘 카드 */
+#bank[hidden] { display: none !important; }
+.dc { gap: 26px; }
+.dc-sec h3 { margin-bottom: 10px; }
+.dc [hidden] { display: none !important; }
+.dc-tile { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 11px; background: var(--fill); color: var(--primary-text); font-size: 14px; }
+.dc-ico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.dc-base header { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; margin-bottom: 12px; }
+.dc-state { padding: 2px 8px; border-radius: 999px; background: var(--fill); white-space: nowrap; }
+.dc-state.dirty { color: var(--primary-text); }
+.dc-acts { display: flex; gap: 6px; }
+.dc-acts > * { display: inline-flex; align-items: center; text-decoration: none; }
+.dc-acts button:disabled { opacity: .45; cursor: default; }
+.dc-ver { display: flex; align-items: center; gap: 8px; padding: 7px 2px; font-size: 13px; }
+.dc-ver > span { flex: 1; display: flex; gap: 8px; align-items: baseline; }
+.dc-hist { margin-top: 8px; }
+.dc-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 4px; font-size: 13px; }
+.dc-main { display: grid; gap: 5px; min-width: 0; justify-items: start; }
+.dc-main > b, .dc-main .who-open { font-size: 14px; font-weight: 500; color: var(--title); }
+.dc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.dc-chips .more { width: auto; margin: 0; padding: 2px 8px; }
+.dc-chip { padding: 2px 10px; border: 0; border-radius: 999px; background: var(--fill); color: var(--text); font: inherit; font-size: 12px; text-decoration: none; cursor: pointer; }
+.dc-chip:hover { color: var(--primary-text); }
+.dc-chip.passed { background: color-mix(in srgb, var(--primary-btn) 16%, transparent); color: var(--primary-text); }
+.dc-chip.rejected { color: var(--muted); }
+
+.pd-exp li span { display: block; margin-top: 4px; }
+.pd-exp li em { margin-right: 8px; font-style: normal; font-size: 12px; color: var(--primary-text); }
+/* 글이 많아도 읽히게: 줄 간격과 항목 사이를 일정하게 */
+.pd-body p, .pd-body li, .pd-exp li span, .pd-qs p, .card-sub, .dc-main { line-height: 1.7; }
+.pd-list li + li, .pd-qs li + li { margin-top: 10px; }
+.pd-exp li + li { margin-top: 12px; }
+.pd-sec { padding-block: 18px; }
+.pd-body p, .pd-body li, .pd-exp li span { word-break: keep-all; overflow-wrap: anywhere; }
+
+/* 현황 왼쪽은 안에서 따로 구르지 않고 끝까지 보인다 */
+.dk-list { height: auto; max-height: none; overflow: visible; }
+.dk-list .dk-pane { height: auto; max-height: none; overflow: visible; flex: none; }
+
+.more[hidden], button[hidden] { display: none; }
+/* 좁은 창에서 공고 한 줄은 두 단으로 줄여 높이를 아낀다 */
+@media (max-width: 900px) {
+  #rows .tr.body { display: grid; grid-template-columns: minmax(0, 1fr) auto 36px; grid-template-areas: "who doc act" "due doc act"; gap: 4px 12px; padding-block: 12px; }
+  #rows .tr.body > .who { grid-area: who; } #rows .tr.body > .due { grid-area: due; display: flex; gap: 8px; align-items: center; }
+  #rows .tr.body > .doc { grid-area: doc; } #rows .tr.body > .act { grid-area: act; } #rows .tr.body > .next { display: none; }
+}

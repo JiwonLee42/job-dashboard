@@ -140,8 +140,8 @@ const ROUTES = ["home", "job", "study", "calendar", "plan", "portfolio", "intern
 const TITLES = { home: "오늘의 공부", job: "취업", study: "공부", calendar: "캘린더", plan: "할 일", portfolio: "프로젝트", intern: "인턴관리" };
 const LEGACY_JOB_ANCHORS = ["top", "schedule", "todo", "process", "ledger", "log"]; // 예전 #log 같은 주소는 취준 화면의 해당 위치로
 
-// 취업과 할 일만 남기고 숨긴 화면. 코드는 남겨 두었으니 이 목록에서 빼면 다시 보인다.
-const HIDDEN_ROUTES = ["home", "study", "calendar", "portfolio", "intern"];
+// 취업만 남기고 숨긴 화면. 코드는 남겨 두었으니 이 목록에서 빼면 다시 보인다.
+const HIDDEN_ROUTES = ["home", "study", "calendar", "plan", "portfolio", "intern"];
 
 let currentRoute = null;
 let lastHash = null;

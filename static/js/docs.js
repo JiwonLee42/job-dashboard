@@ -43,7 +43,7 @@ const Docs = (() => {
     let tailor = picked.size ? "완전" : "범용";
     const fileRow = (f, tag) => h("label", { class: "sb-file" },
       h("input", { type: "checkbox", checked: picked.has(f.path) || null, onchange: (e) => { e.target.checked ? picked.add(f.path) : picked.delete(f.path); } }),
-      h("span", { class: "sb-name" }, f.name), h("small", null, `${tag} · ${f.modified} · #${f.hash}`));
+      h("span", { class: "sb-name" }, nice(f.name)), h("small", null, `${tag} · ${String(f.modified).slice(0, 10)}`));
     const lists = Object.keys(KIND).filter((k) => groups[k]).map((k) => h("fieldset", { class: "sb-kind" },
       h("legend", null, KIND[k]),
       ...groups[k].tailored.map((f) => fileRow(f, "이 공고 맞춤본")),
@@ -68,35 +68,45 @@ const Docs = (() => {
         } catch (err) { toast(err.message, { error: true }); btn.disabled = false; }
       } },
         h("h2", null, `${p.company} 제출 완료`),
-        h("p", { class: "card-sub" }, "낸 파일을 고르면 공고 폴더의 제출본/오늘 날짜/ 에 복사하고, 제출·결과 기록에 파일 이름과 버전(해시)을 남겨요. 고르지 않으면 기록만 남깁니다."),
+        h("p", { class: "card-sub" }, "낸 파일을 고르면 그대로 보관해 둬요"),
         note ? h("p", { class: "empty-note" }, note) : null,
         lists.length ? h("div", { class: "sb-lists" }, ...lists) : (cand ? h("p", { class: "empty-note" }, "공고 폴더에서 이력서·포트폴리오·자소서로 보이는 파일을 찾지 못했어요.") : null),
-        h("div", { class: "fld" }, h("span", null, "맞춤 정도"), radios, h("em", { class: "fld-hint" }, "범용: 기본본 그대로 · 부분: 일부 문장만 · 완전: 이 공고용으로 다시 씀")),
+        h("div", { class: "fld" }, h("span", null, "맞춤 정도"), radios, h("em", { class: "fld-hint" }, "원본에서 얼마나 고쳤는지")),
         h("div", { class: "dlg-actions" }, h("button", { type: "button", class: "btn", onclick: () => d.close() }, "취소"), btn)));
   }
 
-  /* 기본본의 버전 기록: 저장, 이전과 비교, 되돌리기 */
-  function historyPanel(doc) {
-    const list = h("div", { class: "hs-list" }), head = h("p", { class: "dv-state" });
-    const note = h("input", { type: "text", class: "hs-note", placeholder: "메모 (예: 프로젝트 순서 변경)", "aria-label": "버전 메모", maxlength: 80 });
+  const svgIcon = (d) => { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); s.setAttribute("class", "dc-ico"); const p = document.createElementNS("http://www.w3.org/2000/svg", "path"); p.setAttribute("d", d); s.append(p); return s; };
+  const ICON = {
+    resume: "M7 3.5h7L18.5 8v11a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.500 19V5A1.5 1.5 0 0 1 7 3.500zM12 9.500a1.800 1.800 0 1 0 0.010 0M8.800 17c.500-2 1.700-2.800 3.200-2.800s2.700.8 3.200 2.800",
+    portfolio: "M5 7.5h14a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5H5A1.5 1.5 0 0 1 3.500 18V9A1.5 1.5 0 0 1 5 7.500zM9 7.500V6a1.500 1.500 0 0 1 1.500-1.500h3A1.500 1.500 0 0 1 15 6v1.500M3.500 12.500h17",
+    essay: "M5 19l1-4L16.500 4.500a2.100 2.100 0 0 1 3 3L9 18zM14.500 6.500l3 3",
+    other: "M7 3.5h7L18.5 8v11a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.500 19V5A1.5 1.5 0 0 1 7 3.500z",
+  };
+  const kindIcon = (k) => h("span", { class: `dc-tile ${k || "other"}`, title: KIND[k] || "문서" }, svgIcon(ICON[k] || ICON.other));
+  // 화면에는 확장자와 밑줄 없이 보여 준다
+  const nice = (name) => String(name || "").replace(/\.(md|markdown|txt|pdf|docx?|hwpx?)$/i, "").replace(/_/g, " ");
+  const day = (s) => { const m = String(s || "").match(/(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[2])}월 ${Number(m[3])}일` : s || ""; };
+
+  function versionBar(doc) {
+    const state = h("small", { class: "dc-state" }), list = h("div", { class: "dc-hist", hidden: true });
+    const save = h("button", { type: "button", class: "btn-sm" }, "버전 저장"), more = h("button", { type: "button", class: "more", hidden: true });
     async function act(url, body) {
-      try { const r = await api(url, body); toast(r.message); note.value = ""; S.versions = null; await load(); }
+      try { const r = await api(url, body); toast(r.message); S.versions = null; await load(); }
       catch (e) { toast(e.message, { error: true }); }
     }
-    (async () => {
-      const r = await getJSON(`/api/versions/history?doc=${encodeURIComponent(doc)}`);
-      head.replaceChildren(h("span", { class: r.dirty ? "hs-dirty" : "hs-clean" }, r.dirty ? (r.items.length ? "저장 안 된 변경이 있어요" : "아직 저장한 버전이 없어요") : "마지막 저장과 같아요"));
-      list.replaceChildren(...(r.items.length ? r.items.map((it, i) => h("div", { class: `hs-row${it.current ? " cur" : ""}` },
-        h("div", null, h("span", { class: "dv-note" }, it.note || "메모 없음"), h("small", null, it.at),
-          it.delta ? h("span", { class: "df-stat" }, h("i", { class: "add" }, `+${it.delta.add}`), h("i", { class: "del" }, `−${it.delta.rem}`)) : null,
-          it.current ? h("span", { class: "rs rs-passed" }, "현재") : null),
-        h("div", { class: "hs-acts" },
-          r.text && r.items[i + 1] ? h("button", { type: "button", class: "btn-sm", onclick: () => compare(r.items[i + 1].path, it.path, null, "이전 버전과 비교") }, "이전과 비교") : null,
-          r.text && !it.current ? h("button", { type: "button", class: "btn-sm", onclick: () => compare(it.path, doc, null, "현재와 비교") }, "현재와 비교") : null,
-          !it.current ? h("button", { type: "button", class: "btn-sm", onclick: () => { if (confirm("이 버전으로 되돌릴까요? 지금 상태는 기록에 자동 저장돼요.")) act("/api/versions/restore", { doc, file: it.path.split("/").pop() }); } }, "되돌리기") : null)))
-        : [h("p", { class: "empty-note" }, "저장하면 여기에 쌓여요. 고치기 전에 한 번 남겨 두면 언제든 되돌릴 수 있어요.")]));
-    })().catch((e) => list.replaceChildren(h("p", { class: "empty-note" }, e.message)));
-    return [head, h("div", { class: "hs-save" }, note, h("button", { type: "button", class: "btn btn-primary", onclick: () => act("/api/versions/save", { doc, note: note.value }) }, "지금 상태 저장")), list];
+    save.addEventListener("click", () => act("/api/versions/save", { doc, note: "" }));
+    more.addEventListener("click", () => { list.hidden = false; more.hidden = true; });
+    getJSON(`/api/versions/history?doc=${encodeURIComponent(doc)}`).then((r) => {
+      state.textContent = r.dirty ? "저장 안 됨" : "저장됨";
+      state.classList.toggle("dirty", r.dirty);
+      save.disabled = !r.dirty;
+      more.hidden = !r.items.length;
+      more.textContent = `지난 버전 ${r.items.length}개 더 보기`;
+      list.replaceChildren(...r.items.map((it) => h("div", { class: "dc-ver" }, h("span", null, it.note || day(it.at), h("small", null, it.at.slice(11))),
+        r.text && !it.current ? h("button", { type: "button", class: "btn-sm", onclick: () => compare(it.path, doc, null, "지금과 비교") }, "비교") : null,
+        it.current ? h("small", null, "현재") : h("button", { type: "button", class: "btn-sm", onclick: () => { if (confirm("이 버전으로 되돌릴까요? 지금 상태는 자동으로 저장돼요.")) act("/api/versions/restore", { doc, file: it.path.split("/").pop() }); } }, "되돌리기"))));
+    }).catch((e) => { state.textContent = e.message; });
+    return { state, save, more, list };
   }
 
   /* ---------- 문서 비교 ---------- */
@@ -111,8 +121,8 @@ const Docs = (() => {
       try {
         const r = await getJSON(`/api/versions/diff?a=${encodeURIComponent(base)}&b=${encodeURIComponent(b)}`);
         head.replaceChildren(
-          h("span", null, h("b", null, r.a.name), h("small", null, ` ${r.a.modified} · #${r.a.hash}`)), h("span", { "aria-hidden": "true" }, "→"),
-          h("span", null, h("b", null, r.b.name), h("small", null, ` ${r.b.modified} · #${r.b.hash}`)),
+          h("span", null, h("b", null, nice(r.a.name)), h("small", null, ` ${r.a.modified} · #${r.a.hash}`)), h("span", { "aria-hidden": "true" }, "→"),
+          h("span", null, h("b", null, nice(r.b.name)), h("small", null, ` ${r.b.modified} · #${r.b.hash}`)),
           h("span", { class: "df-stat" }, h("i", { class: "add" }, `+${r.added}`), h("i", { class: "del" }, `−${r.removed}`), ` 비슷한 정도 ${r.same}%`));
         body.replaceChildren(...(r.rows.length ? r.rows.map((x) => h("div", { class: `df-row ${x.t}` }, x.t === "hunk" ? "⋯" : x.s || " ")) : [h("p", { class: "empty-note" }, "두 문서가 같아요.")]),
           r.truncated ? h("p", { class: "empty-note" }, "길어서 앞부분만 보여요.") : null);
@@ -139,46 +149,51 @@ const Docs = (() => {
   }
 
   function switcher() {
-    const view = document.body.dataset.docs || "versions";
-    for (const id of ["versions", "bank"]) {
-      const head = $(`#${id} .card-h`);
-      let box = head.querySelector(".dk-segs");
-      if (!box) { box = h("div", { class: "dk-segs dv-switch", role: "tablist", "aria-label": "서류 나눠 보기" }); head.append(box); }
-      box.replaceChildren(...[["versions", "파일"], ["bank", "경험·문항"]].map(([v, name]) =>
-        h("button", { type: "button", role: "tab", "aria-selected": String(v === view), onclick: () => { document.body.dataset.docs = v; switcher(); } }, name)));
-    }
+    const bank = $("#bank");
+    if ($("#bankMore")) return;
+    bank.hidden = true;
+    const btn = h("button", { type: "button", id: "bankMore", class: "more", onclick: () => { bank.hidden = false; btn.remove(); } }, "경험·문항 더 보기");
+    bank.before(btn);
   }
 
   const basesFor = (kind) => (S.versions ? S.versions.bases.filter((b) => b.kind === kind && b.text) : []);
 
   const openPost = (id) => { const p = Job.postings().find((q) => q.id === id); if (p) Detail.open(p); };
 
-  /* 위에서 아래로 세 묶음: 고쳐 쓰는 원본, 낸 파일의 결과, 공고용으로 고친 파일 */
-  const day = (s) => { const m = String(s || "").match(/(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[2])}월 ${Number(m[3])}일` : s || ""; };
-  const section = (title, help, ...kids) => h("section", { class: "dc-sec" }, h("h3", null, title), h("p", { class: "dc-help" }, help), ...kids);
-  const resultText = (x) => (x.decided ? `${x.decided}곳 중 ${x.passed}곳 통과` : "결과 기다리는 중");
+  /* 위에서 아래로: 원본, 낸 파일, 공고용 파일 */
+  const section = (title, ...kids) => h("section", { class: "dc-sec" }, h("h3", null, title), ...kids);
+  // 처음 몇 개만 보이고 나머지는 ‘더 보기’
+  function firstFew(nodes, n, label) {
+    if (nodes.length <= n) return nodes;
+    const rest = nodes.slice(n);
+    rest.forEach((el) => { el.hidden = true; });
+    const btn = h("button", { type: "button", class: "more", onclick: () => { rest.forEach((el) => { el.hidden = false; }); btn.remove(); } }, label(rest.length));
+    return [...nodes, btn];
+  }
 
   function renderVersions() {
     const v = S.versions, box = $("#versionsBody");
-    const bases = v.bases.map((b) => h("article", { class: "dc-base" },
-      h("header", null, h("div", null, h("small", null, KIND[b.kind] || "문서"), h("b", null, b.name), h("small", null, `${day(b.modified)}에 고침`)), open(b.path, "열기", "btn btn-sm")),
-      ...historyPanel(b.path)));
-    const sent = v.versions.map((x) => h("details", { class: "dc-row" },
-      h("summary", null, h("span", { class: "dc-name" }, h("b", null, x.name), h("small", null, KIND[x.kind])),
-        h("span", null, `${x.count}곳에 냄`), h("span", { class: x.passed ? "dc-good" : "dc-dim" }, resultText(x))),
-      h("ul", { class: "dc-uses" }, ...x.uses.map((u) => h("li", null, h("button", { type: "button", onclick: () => openPost(u.id) },
-        h("span", null, h("b", null, u.company), h("small", null, u.role || "")), h("small", null, u.date ? `${day(u.date)} 제출` : ""), resultChip(u.result)))))));
-    const tailored = v.tailored.map((c) => h("details", { class: "dc-row" },
-      h("summary", null, h("span", { class: "dc-name" }, h("b", null, c.company), h("small", null, c.role || "")), h("span", null, `파일 ${c.files.length}개`), h("span")),
-      h("ul", { class: "dc-uses files" }, ...c.files.map((f) => h("li", null, h("span", null, h("small", null, KIND[f.kind]), open(f.path, f.name, "dv-file")),
-        f.text && basesFor(f.kind).length ? h("button", { type: "button", class: "btn-sm", onclick: () => compare(basesFor(f.kind)[0].path, f.path, basesFor(f.kind)) }, "원본과 뭐가 다른지 보기") : null))),
-      h("button", { type: "button", class: "btn-sm", onclick: () => openPost(c.id) }, "공고 보기")));
+    const bases = v.bases.map((b) => {
+      const bar = versionBar(b.path);
+      return h("article", { class: "dc-base" },
+        h("header", null, kindIcon(b.kind), h("div", null, h("b", null, KIND[b.kind] || nice(b.name)), h("small", null, `${day(b.modified)} 고침`)), bar.state),
+        h("div", { class: "dc-acts" }, open(b.path, "열기", "btn-sm"), bar.save), bar.list, bar.more);
+    });
+    const sent = v.versions.map((x) => h("div", { class: "dc-row" },
+      kindIcon(x.kind),
+      h("div", { class: "dc-main" }, h("b", null, nice(x.name)),
+        h("div", { class: "dc-chips" }, ...firstFew(x.uses.map((u) => h("button", { type: "button", class: `dc-chip ${u.result}`, title: `${u.role || ""} ${RESULT[u.result] || ""}`.trim(), onclick: () => openPost(u.id) }, u.company)), 4, (n) => `+${n}`))),
+      h("span", { class: x.passed ? "dc-good" : "dc-dim" }, x.decided ? `통과 ${x.passed}/${x.decided}` : "대기")));
+    const tailored = v.tailored.map((c) => h("div", { class: "dc-row" },
+      h("span", { class: "dc-tile company", "aria-hidden": "true" }, c.company.slice(0, 1)),
+      h("div", { class: "dc-main" }, h("button", { type: "button", class: "who-open", onclick: () => openPost(c.id) }, c.company),
+        h("div", { class: "dc-chips" }, ...c.files.map((f) => { const a = open(f.path, KIND[f.kind] || nice(f.name), "dc-chip"); a.title = nice(f.name); return a; }))),
+      h("span", { class: "dc-dim" }, `${c.files.length}개`)));
     const none = (text) => h("p", { class: "empty-note" }, text);
     box.replaceChildren(h("div", { class: "dc" },
-      section("내 원본", "고치기 전에 ‘지금 상태 저장’을 눌러 두면 나중에 되돌릴 수 있어요.", bases.length ? h("div", { class: "dc-bases" }, ...bases) : none("이력서와 포트폴리오를 두면 여기에 보여요.")),
-      section("낸 파일과 결과", "어느 파일이 잘 통했는지 봐요. 줄을 누르면 낸 곳이 펼쳐져요.", ...(sent.length ? sent : [none("‘제출 완료’를 누르면 낸 파일이 여기에 남아요.")])),
-      section("공고용으로 고친 파일", "줄을 누르면 파일이 보여요.", ...(tailored.length ? tailored : [none("공고마다 따로 만든 파일이 있으면 여기에 모여요.")]))),
-      ...(v.missing.length ? [h("p", { class: "dv-missing" }, `파일 기록 없이 낸 공고 ${v.missing.length}건: ${v.missing.map((m) => m.company).join(", ")}`)] : []));
+      section("원본", bases.length ? h("div", { class: "dc-bases" }, ...bases) : none("이력서와 포트폴리오를 두면 여기에 보여요.")),
+      section("낸 파일", ...(sent.length ? firstFew(sent, 4, (n) => `낸 파일 ${n}개 더 보기`) : [none("제출 완료로 기록하면 여기에 남아요.")])),
+      section("공고용", ...(tailored.length ? firstFew(tailored, 4, (n) => `공고 ${n}곳 더 보기`) : [none("공고마다 만든 파일이 여기에 모여요.")]))));
   }
 
   function renderBank() {
@@ -208,7 +223,7 @@ const Docs = (() => {
       oninput: (e) => { S.q = e.target.value; clearTimeout(S.t); S.t = setTimeout(() => { renderBank(); const el = $(".bk-search"); el.focus(); el.setSelectionRange(el.value.length, el.value.length); }, 200); } });
     box.replaceChildren(
       h("p", { class: "today-group" }, "경험 은행 · 지원전략의 경험 우선순위 기준"), exp,
-      h("div", { class: "bk-head" }, h("p", { class: "today-group" }, `문항 은행 · 공고 문항 ${b.questionCount}개`), b.indexDoc ? open(b.indexDoc, "문항유형_색인 열기") : null),
+      h("div", { class: "bk-head" }, h("p", { class: "today-group" }, `문항 은행 · 공고 문항 ${b.questionCount}개`), b.indexDoc ? open(b.indexDoc, "색인 열기") : null),
       search, ...(types.length ? types : [h("p", { class: "empty-note" }, "검색과 맞는 문항이 없어요.")]));
   }
 
@@ -260,8 +275,7 @@ const Docs = (() => {
       h("div", { class: "grid grid-1-1 rp-grid" },
         h("div", null, h("p", { class: "today-group" }, "월별 제출 (최근 6개월)"),
           ms.length ? bars(ms.map(([k, v]) => [`${Number(k.slice(5))}월`, v.sub, v.pass || v.fail ? `통과 ${v.pass} · 탈락 ${v.fail}` : ""]), mMax, (k, v, e) => `${k} 제출 ${v}건${e ? ` (${e})` : ""}`) : h("p", { class: "empty-note" }, "제출 기록이 없어요")),
-        h("div", null, h("p", { class: "today-group" }, `마감 며칠 전에 냈나 (${leadN}건)`),
-          leadN ? bars(Object.entries(lead), lMax, (k, v) => `${k} 제출 ${v}건`) : h("p", { class: "empty-note" }, "제출일과 마감일이 둘 다 있는 기록이 없어요"))),
+        ...(leadN ? [h("div", null, h("p", { class: "today-group" }, `마감 며칠 전에 냈나 (${leadN}건)`), bars(Object.entries(lead), lMax, (k, v) => `${k} 제출 ${v}건`))] : [])),
       h("p", { class: "today-group" }, "경험별 서류 통과 (결과 나온 공고 기준)"), exp);
     loadBank().then((b) => {
       const rows = b.experiences.filter((e) => e.decided).sort((a, b2) => (b2.rate ?? -1) - (a.rate ?? -1) || b2.decided - a.decided);

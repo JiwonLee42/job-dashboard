@@ -1,84 +1,136 @@
-# job-dashboard
+# 💧 커리어보드
 
-마크다운 폴더(옵시디언 vault 포함)에 쌓아 둔 취준 문서를 읽어서 **마감, 서류 버전, 지원 현황**을 한 화면으로 보여 주는 로컬 대시보드입니다. 설치할 패키지가 없습니다(Python 3 표준 라이브러리 + 바닐라 JS).
+공고를 붙여넣으면 마감과 서류, 결과까지 한곳에서 관리하는 취업 준비 앱입니다.
 
-원본은 언제나 마크다운 파일입니다. 앱은 파일을 읽고, 버튼을 눌렀을 때만 해당 줄을 고칩니다. 앱이 없어져도 문서는 그대로 남습니다.
+<p align="center"><img src="docs/images/v4/00_cover.png" alt="커리어보드" width="100%"></p>
 
-![오늘 화면](docs/images/v3/01_오늘.png)
+## 📚 목차
 
-## 할 수 있는 일
+1. [프로젝트 소개](#-프로젝트-소개)
+2. [주요 화면](#-주요-화면)
+3. [시작하기](#-시작하기)
+4. [AI 연결](#-ai-연결)
+5. [기술 스택](#-기술-스택)
+6. [구조](#-구조)
+7. [개인정보](#-개인정보)
 
-| | |
-|---|---|
-| **오늘** | 가장 가까운 마감 카운트다운, 준비 체크리스트, 오늘 할 일 |
-| **공고** | 표 · 칸반 · 타임라인, 상태 처리(제출 완료 / 안 함 / 탈락) |
-| **서류** | 이력서·포트폴리오 버전 기록, 메모와 함께 저장, 이전 버전과 비교, 되돌리기 |
-| **공고 상세** | 공고 페이지를 옆에 띄워 같이 보기(막힌 사이트는 본문 텍스트로) |
-| **자소서 쓰기** | 내가 쓴 문단을 골라 순서를 정하고, 글자수를 맞춰 프롬프트로 복사. 앱이 문장을 쓰지 않음 |
-| **공고 넣기** | 링크나 본문을 붙여 넣으면 회사, 직무, 마감일을 채워서 등록 |
-| **⌘K** | 명령과 문서 검색. `N` 공고 넣기, `1`~`4` 화면 이동, `?` 단축키 |
+## ✨ 프로젝트 소개
 
-| 공고 | 서류 |
-|---|---|
-| ![공고](docs/images/v3/02_공고.png) | ![서류](docs/images/v3/03_서류.png) |
+지원하는 곳이 늘면 마감, 낸 파일, 결과가 여기저기 흩어집니다. 커리어보드는 그걸 한 화면에 모읍니다.
 
-## 앱으로 쓰기 (macOS)
+- **공고 넣기**: 링크나 본문을 붙여넣으면 회사, 직무, 마감일을 채워 등록
+- **마감 관리**: 주 단위 일정과 마감 알림
+- **서류 버전**: 저장과 되돌리기, 어느 파일이 서류를 통과했는지 확인
+- **결과 기록**: 서류, 코딩테스트, 면접, 최종합격까지
+- **자소서**: 내가 쓴 문단을 골라 순서를 정하고, 원하면 AI가 이어 주기
+
+## 🖥 주요 화면
+
+<h3 align="center">현황</h3>
+<p align="center"><img src="docs/images/v4/01_overview.png" alt="현황" width="85%"></p>
+
+<h3 align="center">공고</h3>
+<p align="center"><img src="docs/images/v4/02_postings.png" alt="공고" width="85%"></p>
+
+<h3 align="center">공고 상세</h3>
+<p align="center"><img src="docs/images/v4/03_detail.png" alt="공고 상세" width="85%"></p>
+
+<h3 align="center">서류</h3>
+<p align="center"><img src="docs/images/v4/04_documents.png" alt="서류" width="85%"></p>
+
+<h3 align="center">리포트</h3>
+<p align="center"><img src="docs/images/v4/05_report.png" alt="리포트" width="85%"></p>
+
+## 🚀 시작하기
+
+### 받아서 바로 쓰기
+
+- [macOS (Apple Silicon)](https://github.com/JiwonLee42/job-dashboard/releases/latest/download/job-dashboard-mac.zip)
+- [Windows](https://github.com/JiwonLee42/job-dashboard/releases/latest/download/job-dashboard-windows.zip)
+
+서명하지 않은 앱이라 처음 열 때 맥은 `시스템 설정 > 개인정보 보호 및 보안`에서 `그래도 열기`, 윈도우는 `추가 정보 > 실행`을 눌러야 합니다.
+
+### macOS 앱
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install pywebview pyinstaller
 ./build_app.sh        # dist/job-dashboard.app
 ```
 
-처음 열면 취준 문서 폴더(`00_마스터_현황/대시보드.md`가 있는 곳)를 한 번 고릅니다. 설정과 기록은 `~/Library/Application Support/job-dashboard/`에 저장되고, 폴더를 바꾸려면 그 안의 `config.json`을 지우면 됩니다. 서명과 공증을 하지 않아서 다른 사람에게 나눠 줄 때는 처음 한 번 우클릭으로 열어야 합니다.
+처음 열면 `문서/커리어보드` 폴더를 새로 만들거나 기존 폴더를 고릅니다. 설정과 기록은 `~/Library/Application Support/job-dashboard/`에 저장됩니다. 
 
-## 빠른 시작
+### Windows 앱
 
-데모 데이터(지어낸 회사들)로 먼저 열어 볼 수 있습니다.
+윈도우 PC에서 빌드합니다. 화면 표시에 WebView2가 필요합니다(Windows 11에는 기본 설치).
+
+```bash
+pip install pywebview pyinstaller pillow
+pyinstaller --noconfirm --windowed --name job-dashboard --icon assets/icon.png --add-data "static:static" app.py
+```
+
+설정과 기록은 `%APPDATA%\\job-dashboard\\`에 저장됩니다.
+
+### 데모로 먼저 보기
+
+지어낸 회사 데이터로 열어 볼 수 있습니다.
 
 ```bash
 python3 demo/make_demo.py
-python3 serve.py --port 4192 \
-  --md demo/vault/취준/00_마스터_현황/대시보드.md --root demo/vault/취준 \
-  --plan-dir demo/vault/계획/위클리먼슬리계획 --data-dir demo/.data
+python3 serve.py --port 4192 --md demo/vault/취준/00_마스터_현황/대시보드.md --root demo/vault/취준 --data-dir demo/.data
 ```
 
-<http://127.0.0.1:4192> 를 엽니다. 서버는 `127.0.0.1`에서만 받습니다.
+<http://127.0.0.1:4192>
 
-내 문서로 쓰려면 `--md`(대시보드 md), `--root`(문서 폴더), `--data-dir`(백업과 설정 저장 위치)를 내 경로로 바꿉니다.
+## 🤖 AI 연결
 
-## 공고 넣기에 쓸 AI 고르기
+설정에서 고릅니다.
 
-톱니바퀴(설정)에서 세 가지 중에 고릅니다.
-
-| 방식 | 설명 |
+| 방식 | 하는 일 |
 |---|---|
-| API로 빠르게 | DeepSeek, OpenAI, Anthropic, Gemini, Groq, OpenRouter, Mistral, xAI, Qwen, Moonshot, Zhipu, Ollama, 직접 입력(OpenAI 호환). 키는 설정에서 직접 넣고 `--data-dir`의 `settings.json`에만 저장됩니다(권한 600) |
-| AI 없이 | 공고 페이지의 구조화 데이터와 날짜 패턴으로 규칙 기반 추출. 못 읽은 항목은 직접 입력 |
-| Claude Code로 깊게 | 로컬 `claude` CLI로 직무분석까지 문서로 만듭니다. 별도 스킬이 필요합니다 |
+| Claude Code | 직무분석과 지원전략 문서까지 작성. 문서 폴더에 `job-application-intake` 스킬이 필요 |
+| Codex | 공고에서 회사, 직무, 마감일 추출과 자소서 문단 잇기 |
+| API | OpenAI, Anthropic, Gemini, DeepSeek, Ollama 등. 키는 내 컴퓨터에만 저장 |
+| AI 없이 | 공고 페이지의 구조화 데이터와 날짜 패턴으로 추출 |
 
-외부로 나가는 것은 공고 본문뿐입니다. 이력서나 개인 문서는 보내지 않습니다.
+에이전트가 같은 데이터를 읽고 쓰는 MCP 서버(`mcp_server.py`)도 있습니다. 등록 명령은 설정 화면에 나옵니다.
 
-![설정](docs/images/v3/04_설정.png)
+## 🛠 기술 스택
 
-## 에이전트 연동 (MCP)
+| 구분 | 기술 |
+|---|---|
+| 서버 | Python 3 표준 라이브러리 |
+| 화면 | HTML, CSS, 바닐라 JavaScript |
+| 데스크톱 | pywebview, PyInstaller (macOS, Windows) |
+| 저장 | 마크다운 표, JSON (데이터베이스 없음) |
+| 연동 | Claude Code, Codex, MCP |
 
-Claude Code 같은 에이전트가 같은 파일을 직접 읽고 쓰게 하는 MCP 서버(`mcp_server.py`)가 들어 있습니다. 앱을 띄우지 않아도 동작합니다. 설정 화면에 등록 명령이 표시됩니다.
+## 🧩 구조
 
-도구: `list_postings`, `add_posting`, `update_posting`, `set_posting_state`, `remove_posting`, `parse_posting_text`, `save_version`, `list_versions`
+```mermaid
+flowchart LR
+  A[데스크톱 창<br>pywebview] --> B[로컬 서버<br>127.0.0.1]
+  B --> C[(문서 폴더<br>표와 서류)]
+  B --> D[(앱 데이터<br>설정, 버전, 백업)]
+  B --> E[AI<br>Claude Code, Codex, API]
+  F[MCP 서버] --> C
+  F --> D
+```
 
-## 데이터 형식
+```
+job-dashboard/
+├── app.py            # 데스크톱 앱 시작
+├── serve.py          # 로컬 서버와 API
+├── parse.py          # 문서 읽기
+├── edit.py           # 상태 변경, 백업, 되돌리기
+├── versions.py       # 서류 버전
+├── intake.py         # 공고 넣기(AI)
+├── mcp_server.py     # 에이전트 연동
+├── static/           # 화면
+└── demo/             # 데모 데이터
+```
 
-- `대시보드.md`의 표(다가오는 마감, 공고별 진행 현황, 제출·결과 기록)를 읽습니다. 날짜는 `10-02 17:00` 형식을 씁니다.
-- 앱에서 직접 넣은 공고는 `--data-dir/postings.json`에 저장되고 화면에서는 같이 보입니다.
-- 서류 버전은 원본 옆 `버전기록/<파일이름>/`에 사본과 `기록.json`으로 남습니다. 내용이 같으면 새로 저장하지 않습니다.
+## 🔒 개인정보
 
-## 개인정보
-
-- 모든 데이터는 로컬 파일입니다. 서버는 외부로 접속하지 않습니다(공고 URL 읽기와, 내가 고른 API 호출 제외).
-- `.env`, `.data/`는 git에 올리지 않습니다.
-
-## 상태
-
-개인 프로젝트이고 아직 다듬는 중입니다. 계획 중인 것: 공고 1개 = 노트 1개 형식(프론트매터)으로 옮겨 옵시디언 외의 마크다운 도구와도 호환, 맥/윈도우 앱(Tauri)과 마감 알림.
-
-라이선스는 아직 정하지 않았습니다.
+- 모든 데이터는 내 컴퓨터의 파일
+- 서버는 `127.0.0.1`에서만 접속 허용
+- 밖으로 나가는 것은 공고 주소 읽기와 내가 고른 AI 호출뿐

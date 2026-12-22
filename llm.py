@@ -17,6 +17,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 import edit
+import osinfo
 import settings
 
 HERE = Path(__file__).resolve().parent
@@ -117,7 +118,7 @@ def _codex(prompt: str, timeout: int) -> str:
             cmd += ["--disable", feature]
         env = {**os.environ, "PATH": os.pathsep.join([str(Path(path).parent), os.environ.get("PATH", "")])}  # codex 는 node 가 필요하다
         try:
-            done = subprocess.run(cmd + ["-"], input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=timeout, env=env)
+            done = subprocess.run(cmd + ["-"], input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=timeout, env=env, **osinfo.QUIET)
         except subprocess.TimeoutExpired:
             raise LLMError(502, "Codex 응답이 너무 오래 걸렸어요. 다시 시도해 주세요")
         except OSError as e:
@@ -178,6 +179,7 @@ SYSTEM = """너는 채용공고에서 지원 관리에 필요한 사실만 뽑�
  "deadline_time": "HH:MM 또는 null", "rolling": 상시·수시채용이면 true, "employment": "신입|경력|인턴|기타 중 하나 또는 null",
  "location": "근무지 또는 null", "stack": ["요구·우대 기술 최대 6개"], "summary": "공고 한 줄 요약 60자 이내",
  "next": "지원하려면 지금 할 다음 한 단계를 30자 이내로(예: 이력서 확인 후 지원서 작성)", "confidence": "high|medium|low"}}
+summary 와 next 는 화면에 그대로 보인다. 마침표, 따옴표 없이 짧고 깔끔한 말로 쓴다.
 마감이 '채용 시 마감'이면 rolling 을 true 로, 마감일은 null 로 둔다."""
 
 
