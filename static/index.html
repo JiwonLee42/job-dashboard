@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>커리어보드</title>
   <script>
-    try { var t = localStorage.getItem("theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+    try { var t = localStorage.getItem("theme"); if (t !== "system") document.documentElement.dataset.theme = t === "dark" ? "dark" : "light"; } catch (e) {}
   </script>
   <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
@@ -43,7 +43,6 @@
 
   <a class="skip" href="#main">본문으로 건너뛰기</a>
 
-  <canvas id="water" aria-hidden="true"></canvas>
   <div class="shell">
     <aside class="sidebar" id="sidebar" aria-label="메뉴">
       <div class="brand">
@@ -250,7 +249,7 @@
           </section>
 
           <section class="card" data-tab="docs" id="versions" aria-labelledby="versionsTitle">
-            <div class="card-h"><div><h2 id="versionsTitle">내 서류</h2><p class="card-sub" id="versionsSub">어떤 파일을 어디에 냈고, 붙었는지 볼 수 있어요</p></div></div>
+            <div class="card-h"><div><h2 id="versionsTitle">내 서류</h2><p class="card-sub" id="versionsSub">원본을 챙기고, 낸 파일의 결과를 확인해요</p></div></div>
             <div class="card-b" id="versionsBody"><p class="empty-note">불러오는 중…</p></div>
           </section>
 
@@ -346,7 +345,6 @@
     <div class="pd-backdrop" id="pdBackdrop"></div>
     <aside class="pd-panel" id="pdPanel" role="dialog" aria-modal="true" aria-labelledby="pdTitle" tabindex="-1"></aside>
   </div>
-  <script src="/js/water.js"></script>
   <script src="/js/core.js"></script>
   <script src="/js/job.js"></script>
   <script src="/js/study.js"></script>

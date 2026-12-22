@@ -477,9 +477,7 @@ const Plan = (() => {
   function render() {
     const page = $("#page-plan");
     if (!ok()) {
-      page.replaceChildren(card("계획", "위클리·먼슬리 계획 폴더를 찾지 못했습니다", h("div", { class: "note-empty" },
-        `옵시디언 볼트 안의 위클리먼슬리계획 폴더를 읽습니다. ${data() && data().dir ? `찾은 위치: ${data().dir}` : "폴더가 없거나 서버가 볼트를 찾지 못했습니다."}`, h("br"),
-        h("code", null, "python3 04_tools/dashboard/serve.py --plan-dir 폴더경로"))));
+      page.replaceChildren(card("계획", "계획을 읽지 못했어요", h("div", { class: "note-empty" }, "앱을 다시 켜 주세요.")));
       return;
     }
     if (!S.month) S.month = new Date(state.now.getFullYear(), state.now.getMonth(), 1);
@@ -496,7 +494,7 @@ const Plan = (() => {
       h("div", null, label("이번 달 목표"), goalPanel("monthly", mKey, mFile), label("주요 일정 (캘린더에도 나와요)", "18px 0 6px"), eventPanel(mKey, mFile)),
       h("div", null, label("주차별 계획"), mFile ? weekRows(mFile)
         : h("div", { class: "plan-cta", style: "padding:8px 0" }, `${mKey} 월간 계획 노트가 아직 없습니다. 목표나 일정을 추가하면 자동으로 만들어져요.`, h("br"), h("button", { type: "button", class: "btn", onclick: () => createNote("monthly", mKey) }, "빈 월간 계획 만들기")))));
-    const monthCard = card("월간", "목표·주차별 계획·주요 일정을 여기서도, 옵시디언에서도 쓸 수 있어요", monthBody, { actions: mNav });
+    const monthCard = card("월간", "목표, 주차별 계획, 주요 일정을 적어요", monthBody, { actions: mNav });
 
     page.replaceChildren(monthCard);
   }

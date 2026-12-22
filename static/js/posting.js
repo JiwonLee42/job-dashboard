@@ -36,7 +36,7 @@ const Detail = (() => {
       p.url && h("button", { type: "button", class: "btn-sm" + (split ? " on" : ""), onclick: toggleSplit }, split ? "같이 보기 닫기" : "공고 페이지와 같이 보기"),
       p.url && h("a", { class: "btn-sm", href: p.url, target: "_blank", rel: "noopener noreferrer" }, "새 탭에서 열기"),
       !p.doc && h("button", { type: "button", class: "btn-sm", title: "직무분석·지원전략 문서를 만들어요(Claude Code, 몇 분)", onclick: () => Intake.deep(p) }, "Claude Code로 깊게 분석"),
-      p.doc && (() => { const l = Job.docLink(p.doc); return h("a", { class: "btn-sm", href: l.href, target: l.external ? "_blank" : null, rel: l.external ? "noopener" : null }, "옵시디언에서 열기"); })(),
+      p.doc && (() => { const l = Job.docLink(p.doc); return h("a", { class: "btn-sm", href: l.href, target: l.external ? "_blank" : null, rel: l.external ? "noopener" : null }, "분석 문서 열기"); })(),
     ].filter(Boolean);
     return h("header", { class: "pd-head" },
       h("div", { class: "pd-title" },

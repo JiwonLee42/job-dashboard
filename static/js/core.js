@@ -101,10 +101,9 @@ function toast(message, { error = false, undo = null, actions = [] } = {}) {
   toastTimer = setTimeout(hideToast, error ? 9000 : 10000);
 }
 
-/* ---------- 노트 링크: 옵시디언 앱으로, 안 되면 텍스트로 ---------- */
+/* ---------- 문서 링크: 화면에서 글로 연다 ---------- */
 
 function noteLink(ref, area, path) {
-  if (ref) return { href: `obsidian://open?vault=${encodeURIComponent(ref.vault)}&file=${encodeURIComponent(ref.file)}`, external: false, title: "옵시디언에서 열기" };
   return { href: `/doc?area=${area}&p=${encodeURIComponent(path)}`, external: true, title: "새 탭에서 텍스트로 보기" };
 }
 
@@ -130,7 +129,7 @@ function paintTheme() {
 function setTheme(choice) {
   if (choice === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = choice;
-  try { choice === "system" ? localStorage.removeItem("theme") : localStorage.setItem("theme", choice); } catch (e) { /* 저장이 막혀도 이번 화면에는 적용된다 */ }
+  try { localStorage.setItem("theme", choice); } catch (e) { /* 저장이 막혀도 이번 화면에는 적용된다 */ }
   paintTheme();
   requestAnimationFrame(() => window.dispatchEvent(new Event("resize")));
 }

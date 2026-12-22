@@ -1,6 +1,6 @@
 """job-dashboard 데스크톱 앱 실행기. 서버를 안에서 띄우고 앱 창(WebView)으로 보여 준다.
 
-첫 실행에 취준 문서 폴더(00_마스터_현황/대시보드.md 가 있는 폴더)를 한 번 고른다.
+첫 실행에 문서 폴더(~/Documents/커리어보드)를 새로 만들거나 기존 폴더를 한 번 고른다.
 설정과 처리 기록은 ~/Library/Application Support/job-dashboard/ 에 둔다.
 폴더를 바꾸려면 그 안의 config.json 을 지우고 다시 실행한다.
 """
@@ -20,7 +20,38 @@ APP = "job-dashboard"
 SUPPORT = Path.home() / "Library" / "Application Support" / APP
 CONFIG = SUPPORT / "config.json"
 DASH_REL = Path("00_마스터_현황") / "대시보드.md"
-OBSIDIAN_CONFIG = Path.home() / "Library" / "Application Support" / "obsidian" / "obsidian.json"
+WORKSPACE = Path.home() / "Documents" / "커리어보드"
+STARTER = """# 지원 현황
+
+## 지원 우선순위
+
+### 다가오는 마감
+
+| 날짜 | 회사 / 직무 | 포트폴리오/자소서 | 남은 준비 |
+| --- | --- | --- | --- |
+
+### 마감 미정·수시채용
+
+| 회사 / 직무 | 상태 | 비고 |
+| --- | --- | --- |
+
+## 지금 할 일 — 최대 3개
+
+## 공고별 진행 현황
+
+| 회사 / 직무 | 분석 | 자소서 | 포트폴리오 | 제출 | 다음 한 단계 | 연결 |
+| --- | --- | --- | --- | --- | --- | --- |
+
+## 전형 일정
+
+| 일시 | 회사 / 직무 | 전형 | 비고 |
+| --- | --- | --- | --- |
+
+## 제출·결과 기록
+
+| 날짜 | 회사 / 직무 | 이벤트 | 결과 / 다음 행동 | 이력서 | 포트폴리오 | 맞춤 정도 |
+|---|---|---|---|---|---|---|
+"""
 DEMO_ROOT = Path(__file__).resolve().parent / "demo" / "vault" / "취준"
 DEMO_PLAN = Path(__file__).resolve().parent / "demo" / "vault" / "계획" / "위클리먼슬리계획"
 
@@ -35,24 +66,23 @@ def _alert(msg: str):
 
 
 def _pick_root():
-    out = _osa('POSIX path of (choose folder with prompt "취준 문서 폴더를 골라 주세요 (00_마스터_현황 폴더가 들어 있는 곳)")')
+    out = _osa('POSIX path of (choose folder with prompt "문서 폴더를 골라 주세요 (00_마스터_현황 폴더가 들어 있는 곳)")')
     return Path(out) if out else None
 
 
-def _find_obsidian_root():
-    """최근에 열었던 옵시디언 Vault 중 대시보드가 있는 곳을 자동으로 찾는다."""
-    try:
-        data = json.loads(OBSIDIAN_CONFIG.read_text(encoding="utf-8"))
-        vaults = sorted((data.get("vaults") or {}).values(), key=lambda v: (not v.get("open", False), -v.get("ts", 0)))
-        for item in vaults:
-            root = Path(item.get("path", "")).expanduser()
-            # 기존 Vault는 취준 자료를 portfolios 아래에 둔 구조도 지원한다.
-            for candidate in (root, root / "portfolios"):
-                if (candidate / DASH_REL).is_file():
-                    return candidate
-    except (OSError, ValueError, TypeError):
-        pass
-    return None
+def _new_workspace() -> Path:
+    """처음 쓰는 사람을 위한 빈 작업 폴더. 이미 있으면 그대로 쓴다."""
+    root = WORKSPACE
+    dash = root / DASH_REL
+    if not dash.is_file():
+        dash.parent.mkdir(parents=True, exist_ok=True)
+        dash.write_text(STARTER, encoding="utf-8")
+    return root
+
+
+def _remember(root: Path):
+    SUPPORT.mkdir(parents=True, exist_ok=True)
+    CONFIG.write_text(json.dumps({"root": str(root)}, ensure_ascii=False), encoding="utf-8")
 
 
 def _root() -> Path:
@@ -63,30 +93,36 @@ def _root() -> Path:
                 return root
         except (KeyError, ValueError, OSError):
             pass
-    auto = _find_obsidian_root()
-    if auto:
-        SUPPORT.mkdir(parents=True, exist_ok=True)
-        CONFIG.write_text(json.dumps({"root": str(auto)}, ensure_ascii=False), encoding="utf-8")
-        return auto
-    if (DEMO_ROOT / DASH_REL).is_file():
-        SUPPORT.mkdir(parents=True, exist_ok=True)
-        CONFIG.write_text(json.dumps({"root": str(DEMO_ROOT), "demo": True}, ensure_ascii=False), encoding="utf-8")
+    if (DEMO_ROOT / DASH_REL).is_file():  # 저장소에서 바로 실행하면 가짜 데이터를 보여 준다
+        _remember(DEMO_ROOT)
         return DEMO_ROOT
+    if not _osa(f'button returned of (display dialog "새로 시작하면 문서 폴더에 커리어보드 폴더를 만들어요." with title "{APP}" buttons {{"기존 폴더 고르기", "새로 시작"}} default button "새로 시작")') == "기존 폴더 고르기":
+        root = _new_workspace()
+        _remember(root)
+        return root
     while True:
         root = _pick_root()
         if root is None:
             sys.exit(0)
         if (root / DASH_REL).is_file():
-            SUPPORT.mkdir(parents=True, exist_ok=True)
-            CONFIG.write_text(json.dumps({"root": str(root)}, ensure_ascii=False), encoding="utf-8")
+            _remember(root)
             return root
         _alert("이 폴더에는 00_마스터_현황/대시보드.md 가 없어요. 다른 폴더를 골라 주세요.")
 
 
+PORT = 47613  # 화면 설정은 주소(포트)별로 저장되므로 되도록 같은 포트를 쓴다
+
+
 def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return s.getsockname()[1]
+    for port in (PORT, 0):
+        with socket.socket() as s:
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                s.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+            return s.getsockname()[1]
+    raise OSError("빈 포트가 없어요")
 
 
 def main():
@@ -119,7 +155,7 @@ def main():
     import notify_mac
     alerts.start(notify_mac.send)
     webview.create_window("커리어보드", url, width=1360, height=880, min_size=(980, 640))
-    webview.start()
+    webview.start(private_mode=False, storage_path=str(SUPPORT / "webview"))
 
 
 if __name__ == "__main__":

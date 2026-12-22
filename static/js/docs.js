@@ -87,7 +87,7 @@ const Docs = (() => {
       const r = await getJSON(`/api/versions/history?doc=${encodeURIComponent(doc)}`);
       head.replaceChildren(h("span", { class: r.dirty ? "hs-dirty" : "hs-clean" }, r.dirty ? (r.items.length ? "저장 안 된 변경이 있어요" : "아직 저장한 버전이 없어요") : "마지막 저장과 같아요"));
       list.replaceChildren(...(r.items.length ? r.items.map((it, i) => h("div", { class: `hs-row${it.current ? " cur" : ""}` },
-        h("div", null, h("span", { class: "dv-note" }, it.note || "메모 없음"), h("small", null, `${it.at} · #${it.hash}`),
+        h("div", null, h("span", { class: "dv-note" }, it.note || "메모 없음"), h("small", null, it.at),
           it.delta ? h("span", { class: "df-stat" }, h("i", { class: "add" }, `+${it.delta.add}`), h("i", { class: "del" }, `−${it.delta.rem}`)) : null,
           it.current ? h("span", { class: "rs rs-passed" }, "현재") : null),
         h("div", { class: "hs-acts" },
@@ -144,7 +144,7 @@ const Docs = (() => {
       const head = $(`#${id} .card-h`);
       let box = head.querySelector(".dk-segs");
       if (!box) { box = h("div", { class: "dk-segs dv-switch", role: "tablist", "aria-label": "서류 나눠 보기" }); head.append(box); }
-      box.replaceChildren(...[["versions", "버전 관리"], ["bank", "경험·문항"]].map(([v, name]) =>
+      box.replaceChildren(...[["versions", "파일"], ["bank", "경험·문항"]].map(([v, name]) =>
         h("button", { type: "button", role: "tab", "aria-selected": String(v === view), onclick: () => { document.body.dataset.docs = v; switcher(); } }, name)));
     }
   }
@@ -153,45 +153,32 @@ const Docs = (() => {
 
   const openPost = (id) => { const p = Job.postings().find((q) => q.id === id); if (p) Detail.open(p); };
 
-  /* 두 칸: 왼쪽에서 문서를 고르면 오른쪽에 그 버전의 관리 이력 */
+  /* 위에서 아래로 세 묶음: 고쳐 쓰는 원본, 낸 파일의 결과, 공고용으로 고친 파일 */
+  const day = (s) => { const m = String(s || "").match(/(\d{4})-(\d{2})-(\d{2})/); return m ? `${Number(m[2])}월 ${Number(m[3])}일` : s || ""; };
+  const section = (title, help, ...kids) => h("section", { class: "dc-sec" }, h("h3", null, title), h("p", { class: "dc-help" }, help), ...kids);
+  const resultText = (x) => (x.decided ? `${x.decided}곳 중 ${x.passed}곳 통과` : "결과 기다리는 중");
+
   function renderVersions() {
     const v = S.versions, box = $("#versionsBody");
-    const items = [
-      ...v.bases.map((b) => ({ key: `b:${b.path}`, group: "내 원본", title: b.name, sub: `${KIND[b.kind] || "문서"} · ${b.modified} 수정`, base: b })),
-      ...v.versions.map((x) => ({ key: `v:${x.kind}:${x.hash}`, group: "제출한 파일", title: x.name, sub: `${KIND[x.kind]} · ${x.count}곳에 냄`, side: x.decided ? `통과 ${x.passed}/${x.decided}` : "대기", ver: x })),
-      ...v.tailored.map((c) => ({ key: `t:${c.id}`, group: "공고용으로 고친 것", title: c.company, sub: c.role, side: `${c.files.length}개`, co: c })),
-    ];
-    const cur = items.find((i) => i.key === S.sel) || items[0];
-    const nav = h("nav", { class: "dv-list", "aria-label": "문서 목록" });
-    let group = "";
-    for (const i of items) {
-      if (i.group !== group) { group = i.group; nav.append(h("p", { class: "dv-group" }, group)); }
-      nav.append(h("button", { type: "button", class: "dv-item", "aria-pressed": String(i === cur), onclick: () => { S.sel = i.key; const top = nav.scrollTop; renderVersions(); $(".dv-list").scrollTop = top; } },
-        h("span", null, h("span", { class: "dv-title" }, i.title), h("small", null, i.sub)), i.side ? h("small", { class: "dv-side" }, i.side) : null));
-    }
-    const pane = h("div", { class: "dv-pane" });
-    const stat = (label, value) => h("div", null, h("small", null, label), h("span", null, value));
-    if (!cur) pane.append(h("p", { class: "empty-note" }, "이력서와 포트폴리오를 두면 여기에 보여요."));
-    else if (cur.base) {
-      const b = cur.base, sent = v.versions.filter((x) => x.source === b.path || x.name === b.name).flatMap((x) => x.uses);
-      pane.append(h("header", { class: "dv-head" }, h("h3", null, b.name), open(b.path, "문서 열기", "btn btn-sm")), h("p", { class: "dv-about" }, "계속 고쳐 쓰는 원본이에요. 고치기 전에 저장해 두면 되돌릴 수 있어요."),
-        h("div", { class: "dv-stats" }, stat("종류", KIND[b.kind] || "문서"), stat("마지막 수정", b.modified), stat("지금 버전", `#${b.hash}`), stat("이 파일 그대로 낸 곳", `${sent.length}곳`)),
-        ...historyPanel(b.path));
-    } else if (cur.ver) {
-      const x = cur.ver;
-      pane.append(h("header", { class: "dv-head" }, h("h3", null, x.name)), h("p", { class: "dv-about" }, "이 파일을 낸 공고와 결과예요."),
-        h("div", { class: "dv-stats" }, stat("종류", KIND[x.kind]), stat("낸 곳", `${x.count}곳`), stat("결과 나온 곳", `${x.decided}곳`), stat("서류 통과", x.decided ? `${x.passed}곳 · ${pct(x.rate)}` : "대기")),
-        h("ul", { class: "dv-uses" }, ...x.uses.map((u) => h("li", null, h("button", { type: "button", onclick: () => openPost(u.id) },
-          h("span", null, h("span", { class: "dv-title" }, u.company), h("small", null, u.role || "")),
-          h("small", null, u.date || "날짜 모름"), h("small", null, u.tailor || "맞춤 정도 모름"), resultChip(u.result))))));
-    } else {
-      const c = cur.co;
-      pane.append(h("header", { class: "dv-head" }, h("h3", null, `${c.company} 맞춤본`), h("button", { type: "button", class: "btn btn-sm", onclick: () => openPost(c.id) }, "공고 보기")), h("p", { class: "dv-about" }, "이 공고에 맞춰 따로 만든 파일이에요."),
-        h("ul", { class: "dv-uses files" }, ...c.files.map((f) => h("li", null, h("span", null, h("small", null, KIND[f.kind]), open(f.path, f.name, "dv-file")), h("small", null, `${f.modified} 수정`),
-          f.text && basesFor(f.kind).length ? h("button", { type: "button", class: "btn-sm", onclick: () => compare(basesFor(f.kind)[0].path, f.path, basesFor(f.kind)) }, "기본본과 비교") : h("small", null, f.ext.slice(1).toUpperCase())))));
-    }
-    const missing = v.missing.length ? h("p", { class: "dv-missing" }, `파일 기록 없이 낸 공고 ${v.missing.length}건: ${v.missing.map((m) => m.company).join(", ")}`) : null;
-    box.replaceChildren(h("div", { class: "dv" }, nav, pane), ...(missing ? [missing] : []));
+    const bases = v.bases.map((b) => h("article", { class: "dc-base" },
+      h("header", null, h("div", null, h("small", null, KIND[b.kind] || "문서"), h("b", null, b.name), h("small", null, `${day(b.modified)}에 고침`)), open(b.path, "열기", "btn btn-sm")),
+      ...historyPanel(b.path)));
+    const sent = v.versions.map((x) => h("details", { class: "dc-row" },
+      h("summary", null, h("span", { class: "dc-name" }, h("b", null, x.name), h("small", null, KIND[x.kind])),
+        h("span", null, `${x.count}곳에 냄`), h("span", { class: x.passed ? "dc-good" : "dc-dim" }, resultText(x))),
+      h("ul", { class: "dc-uses" }, ...x.uses.map((u) => h("li", null, h("button", { type: "button", onclick: () => openPost(u.id) },
+        h("span", null, h("b", null, u.company), h("small", null, u.role || "")), h("small", null, u.date ? `${day(u.date)} 제출` : ""), resultChip(u.result)))))));
+    const tailored = v.tailored.map((c) => h("details", { class: "dc-row" },
+      h("summary", null, h("span", { class: "dc-name" }, h("b", null, c.company), h("small", null, c.role || "")), h("span", null, `파일 ${c.files.length}개`), h("span")),
+      h("ul", { class: "dc-uses files" }, ...c.files.map((f) => h("li", null, h("span", null, h("small", null, KIND[f.kind]), open(f.path, f.name, "dv-file")),
+        f.text && basesFor(f.kind).length ? h("button", { type: "button", class: "btn-sm", onclick: () => compare(basesFor(f.kind)[0].path, f.path, basesFor(f.kind)) }, "원본과 뭐가 다른지 보기") : null))),
+      h("button", { type: "button", class: "btn-sm", onclick: () => openPost(c.id) }, "공고 보기")));
+    const none = (text) => h("p", { class: "empty-note" }, text);
+    box.replaceChildren(h("div", { class: "dc" },
+      section("내 원본", "고치기 전에 ‘지금 상태 저장’을 눌러 두면 나중에 되돌릴 수 있어요.", bases.length ? h("div", { class: "dc-bases" }, ...bases) : none("이력서와 포트폴리오를 두면 여기에 보여요.")),
+      section("낸 파일과 결과", "어느 파일이 잘 통했는지 봐요. 줄을 누르면 낸 곳이 펼쳐져요.", ...(sent.length ? sent : [none("‘제출 완료’를 누르면 낸 파일이 여기에 남아요.")])),
+      section("공고용으로 고친 파일", "줄을 누르면 파일이 보여요.", ...(tailored.length ? tailored : [none("공고마다 따로 만든 파일이 있으면 여기에 모여요.")]))),
+      ...(v.missing.length ? [h("p", { class: "dv-missing" }, `파일 기록 없이 낸 공고 ${v.missing.length}건: ${v.missing.map((m) => m.company).join(", ")}`)] : []));
   }
 
   function renderBank() {

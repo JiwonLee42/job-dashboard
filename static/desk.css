@@ -7,8 +7,8 @@
   --z-bg: #f1fafe; --z-ink: #071e30; --z-ink2: #2f5470; --z-mute: #8fb0c6;
   --z-indigo: #0868b3; --z-blue: #55b9f3; --z-cyan: #3fb3c8; --z-sky: #9ad4f5;
 
-  --water-top: light-dark(#c6e9f9, #0b2a42);
-  --water-deep: light-dark(#8fcdee, #061a2b);
+  --water-top: light-dark(#f4fafe, #17344c);
+  --water-deep: light-dark(#d9eefa, #10283c);
   --glass: light-dark(rgba(255, 255, 255, .52), rgba(12, 34, 52, .5));
   --panel: light-dark(rgba(252, 254, 255, .82), rgba(10, 27, 41, .8));
   --chip: light-dark(#fff, #1b3a52);
@@ -36,8 +36,7 @@
 }
 
 html { background: var(--water-deep); }
-body { background: linear-gradient(var(--water-top), var(--water-deep)) fixed; word-break: keep-all; }
-#water { position: fixed; inset: 0; z-index: 0; width: 100%; height: 100%; pointer-events: none; }
+body { background: linear-gradient(160deg, var(--water-top), var(--water-deep)) fixed; word-break: keep-all; }
 .shell { position: relative; z-index: 1; }
 .main-col { background: none; }
 
@@ -281,3 +280,34 @@ body:not(.pd-dock) .pd-panel:not(.split) { top: 28px; bottom: 28px; left: 0; rig
   body:not(.pd-dock) .pd-panel:not(.split) .pd-body { column-count: 2; column-gap: 32px; }
   body:not(.pd-dock) .pd-panel:not(.split) .pd-sec { break-inside: avoid; }
 }
+
+/* 서류: 원본 카드, 낸 파일, 공고용 파일을 위에서 아래로 */
+.dc { display: grid; gap: 30px; }
+.dc-sec h3 { margin: 0; font-size: 16px; color: var(--title); }
+.dc-help { margin: 4px 0 12px; font-size: 13px; color: var(--muted); }
+.dc small { font-size: 12px; color: var(--muted); }
+.dc-bases { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; align-items: start; }
+.dc-base { padding: 16px; border-radius: 16px; background: var(--surface); border: 1px solid var(--border-soft); }
+.dc-base header { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.dc-base header > div { display: grid; min-width: 0; }
+.dc-base header b { overflow-wrap: anywhere; font-size: 15px; color: var(--title); }
+.dc-base header .btn { flex: none; display: inline-flex; align-items: center; text-decoration: none; }
+.dc-base .dv-state { margin: 0 0 8px; font-size: 13px; }
+.dc-base .hs-save { display: flex; gap: 8px; margin-bottom: 6px; }
+.dc-base .hs-note { flex: 1; min-width: 0; height: 36px; padding: 0 12px; border: 1px solid var(--border-soft); border-radius: 12px; background: none; color: var(--title); font: inherit; font-size: 13px; }
+.dc-base .hs-list { max-height: 160px; }
+.dc-row { border-bottom: 1px solid var(--border-soft); }
+.dc-row summary { display: grid; grid-template-columns: minmax(0, 1fr) 90px 150px; align-items: center; gap: 12px; padding: 12px 8px; border-radius: 10px; cursor: pointer; font-size: 13px; }
+.dc-row summary:hover { background: var(--fill); }
+.dc-name { display: grid; min-width: 0; }
+.dc-name b { overflow: hidden; font-size: 14px; font-weight: 500; color: var(--title); white-space: nowrap; text-overflow: ellipsis; }
+.dc-good { color: var(--primary-text); }
+.dc-dim { color: var(--muted); }
+.dc-uses { margin: 0 0 10px; padding: 0 8px 0 24px; list-style: none; }
+.dc-uses button:not(.btn-sm) { display: grid; grid-template-columns: minmax(0, 1fr) 100px 52px; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dc-uses button:not(.btn-sm):hover { background: var(--fill); }
+.dc-uses button span:first-child { display: grid; }
+.dc-uses.files li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px; }
+.dc-uses.files li > span { display: flex; gap: 10px; min-width: 0; align-items: baseline; }
+.dc-row > .btn-sm { margin: 0 0 12px 32px; }
+@media (max-width: 720px) { .dc-row summary { grid-template-columns: minmax(0, 1fr) auto; } .dc-row summary > :last-child { display: none; } }

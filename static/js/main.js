@@ -96,7 +96,7 @@ const App = (() => {
     btn.classList.toggle("spin", syncing);
     btn.disabled = syncing;
     $("#syncTime").textContent = syncing ? "읽는 중…" : ago();
-    btn.title = lastSync ? `옵시디언에서 고친 내용을 다시 읽어옵니다 · 마지막 동기화 ${lastSync.toLocaleTimeString("ko-KR")}` : "옵시디언에서 고친 내용을 다시 읽어옵니다";
+    btn.title = lastSync ? `파일에서 고친 내용을 다시 읽어와요 · 마지막 동기화 ${lastSync.toLocaleTimeString("ko-KR")}` : "파일에서 고친 내용을 다시 읽어와요";
   }
 
   // 입력하던 중에 화면이 바뀌면 안 되므로, 아래 중 하나라도 해당하면 자동 동기화는 건너뛴다

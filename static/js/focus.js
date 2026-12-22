@@ -139,7 +139,7 @@ const Focus = (() => {
       { tag: "이동", title: "서류", sub: "문서 버전, 경험·문항 은행", keys: "3", go: toTab("docs") },
       { tag: "이동", title: "리포트", sub: "통과율과 누적 숫자", keys: "4", go: toTab("report") },
       { tag: "이동", title: "할 일", sub: "주간·월간 계획", keys: "T", go: () => goto("plan") },
-      { tag: "명령", title: "다시 읽기", sub: "옵시디언에서 고친 내용 반영", keys: "R", go: () => App.reload() },
+      { tag: "명령", title: "다시 읽기", sub: "파일에서 고친 내용 반영", keys: "R", go: () => App.reload() },
       { tag: "명령", title: "다크 · 라이트 전환", sub: "", keys: "D", go: () => setTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark") },
       { tag: "명령", title: "공고 직접 추가", sub: "회사·마감일을 직접 입력", keys: "A", go: () => Manual.open() },
       { tag: "명령", title: "설정", sub: "공고 넣기 AI 연결 (Claude Code · API)", keys: "S", go: () => Settings.open() },

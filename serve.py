@@ -408,6 +408,9 @@ def main(argv=None):
         routine.ROUTINE_FILE = routine.ROUTINE_DIR / "루틴.md"
     if args.data_dir:
         edit.DATA_DIR = args.data_dir.resolve()
+    if not plan.PLAN_DIR or not plan.PLAN_DIR.is_dir():  # 계획 폴더가 따로 없으면 앱 데이터 폴더에 둔다
+        plan.PLAN_DIR = edit.DATA_DIR / "plan"
+        plan.PLAN_DIR.mkdir(parents=True, exist_ok=True)
     server = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     print(f"취준기록 대시보드: http://127.0.0.1:{args.port}  (Ctrl+C로 종료)")
     print(f"취준 {parse.DASHBOARD}\n공부 {study.STUDY_DIR}\n계획 {plan.PLAN_DIR}\n루틴 {routine.ROUTINE_DIR}")
