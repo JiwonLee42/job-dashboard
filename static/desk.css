@@ -311,3 +311,27 @@ body:not(.pd-dock) .pd-panel:not(.split) { top: 28px; bottom: 28px; left: 0; rig
 .dc-uses.files li > span { display: flex; gap: 10px; min-width: 0; align-items: baseline; }
 .dc-row > .btn-sm { margin: 0 0 12px 32px; }
 @media (max-width: 720px) { .dc-row summary { grid-template-columns: minmax(0, 1fr) auto; } .dc-row summary > :last-child { display: none; } }
+
+/* 공고 표 정리: 한 행에 회사와 직무 두 줄, 나머지는 한 줄 */
+#rows .tr { grid-template-columns: minmax(180px, 1.2fr) 116px 164px minmax(160px, 1.4fr) 36px; padding: 10px 18px; }
+#rows .tr.head { color: var(--muted); border-bottom: 1px solid var(--border-soft); }
+#rows .tr.body { border-top: 0; border-bottom: 1px solid color-mix(in srgb, var(--border-soft) 60%, transparent); }
+#rows .group-h { margin: 0; padding: 22px 18px 6px; border: 0; background: none; font-size: 13px; color: var(--title); }
+#rows .group-h small { margin-left: 6px; color: var(--muted); }
+#rows .who { display: block; min-width: 0; }
+#rows .who .st { display: none; }
+#rows .who > div { min-width: 0; }
+#rows .who .tag { margin-left: 6px; padding: 0; background: none; font-size: 12px; color: var(--primary-text); }
+#rows .role { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#rows .when.unknown { color: var(--muted); }
+#rows .next { min-width: 0; color: var(--muted); }
+#rows .next span { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#rows .act .btn-sm { width: 32px; padding: 0; border-color: transparent; background: none; font-size: 16px; color: var(--muted); }
+#rows .act .btn-sm:hover { background: var(--fill); color: var(--title); }
+body.pd-dock #rows .tr { grid-template-columns: minmax(0, 1.2fr) 100px 164px; }
+@media (max-width: 1160px) { #rows .tr { grid-template-columns: minmax(120px, 1fr) 104px 150px 36px; } }
+/* 마감 칸이 좁아 준비 칸과 겹치지 않게 */
+#rows .tr { grid-template-columns: minmax(170px, 1.2fr) 148px 164px minmax(140px, 1.4fr) 36px; }
+#rows .due { min-width: 0; overflow: hidden; }
+body.pd-dock #rows .tr { grid-template-columns: minmax(0, 1fr) 148px 164px; }
+@media (max-width: 1160px) { #rows .tr { grid-template-columns: minmax(110px, 1fr) 140px 150px 36px; } }

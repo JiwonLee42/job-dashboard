@@ -9,7 +9,11 @@ from datetime import datetime
 
 import edit
 
-STATES = {"none", "submitted", "passed", "rejected", "dropped", "skipped"}
+STATES = {"none", "reset", "submitted", "passed", "rejected", "dropped", "skipped",
+          "test_passed", "interview_passed", "final", "test_failed", "interview_failed"}
+# 세부 결과를 표에서 쓰는 큰 상태로
+STAGE_OF = {"reset": "none", "test_passed": "passed", "interview_passed": "passed", "final": "passed",
+            "test_failed": "rejected", "interview_failed": "rejected"}
 
 
 class StoreError(Exception):
@@ -107,11 +111,13 @@ def as_posting(p: dict) -> dict:
         deadline = {"kind": "unknown", "date": None, "time": None, "unconfirmed": True}
     from parse import norm
     state = p.get("state", "none")
+    detail = edit.ACTIONS[state] if state in STAGE_OF and state != "reset" else None
+    state = STAGE_OF.get(state, state)
     return {
         "key": p["id"], "company": p["company"], "role": p["role"], "analysis": "", "essay": "", "essayLevel": 0,
         "portfolio": "", "submit": {"none": "", "submitted": "제출 완료", "passed": "서류 합격", "rejected": "탈락",
-                                     "dropped": "지원 제외", "skipped": "지원 안 함"}.get(state, ""),
-        "submitState": state, "next": p.get("next") or "", "doc": None, "docs": {}, "url": p.get("url"),
+                                     "dropped": "지원 제외", "skipped": "지원 안 함"}.get(state, "") if not detail else detail["submit"],
+        "submitState": state, "next": detail["next"] if detail else p.get("next") or "", "doc": None, "docs": {}, "url": p.get("url"),
         "priority": False, "note": " · ".join(x for x in [p.get("summary"), p.get("location"), p.get("employment")] if x),
         "editable": True, "deadline": deadline, "stack": p.get("stack") or [], "source": "db",
         "_cn": norm(p["company"]), "_rn": norm(p["role"]),

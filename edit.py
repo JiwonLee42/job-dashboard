@@ -33,6 +33,12 @@ SUBMIT, NEXT = 4, 5
 ACTIONS = {
     "submitted": {"submit": "제출 완료 (결과 대기)", "next": "결과 확인", "event": "제출 완료", "log_next": "결과 대기", "done": "제출 완료로 표시했습니다"},
     "rejected": {"submit": "서류탈락", "next": "종료 (서류탈락)", "event": "서류탈락", "log_next": "종료", "done": "서류탈락으로 표시했습니다"},
+    "passed": {"submit": "서류합격 (제출 완료)", "next": "다음 전형 준비", "event": "서류합격", "log_next": "다음 전형 준비", "done": "서류합격으로 표시했습니다"},
+    "test_passed": {"submit": "코딩테스트 합격 (제출 완료)", "next": "다음 전형 준비", "event": "코딩테스트 합격", "log_next": "다음 전형 준비", "done": "코딩테스트 합격으로 표시했습니다"},
+    "interview_passed": {"submit": "면접 합격 (제출 완료)", "next": "결과 확인", "event": "면접 합격", "log_next": "결과 확인", "done": "면접 합격으로 표시했습니다"},
+    "final": {"submit": "최종합격 (제출 완료)", "next": "종료 (최종합격)", "event": "최종합격", "log_next": "종료 (최종합격)", "done": "최종합격으로 표시했습니다"},
+    "test_failed": {"submit": "코딩테스트 탈락 (제출 완료)", "next": "종료 (서류합격 후 코딩테스트 탈락)", "event": "코딩테스트 탈락", "log_next": "종료 (서류합격 후 코딩테스트 탈락)", "done": "코딩테스트 탈락으로 표시했습니다"},
+    "interview_failed": {"submit": "면접 탈락 (제출 완료)", "next": "종료 (서류합격 후 면접 탈락)", "event": "면접 탈락", "log_next": "종료 (서류합격 후 면접 탈락)", "done": "면접 탈락으로 표시했습니다"},
     "skipped": {"submit": "마감(미지원)", "next": "종료 (지원하지 않음)", "event": "지원 안 함", "log_next": "마감 후 미지원으로 정리", "done": "지원 안 함으로 표시했습니다"},
     "dropped": {"submit": "보류(지원 안 함)", "next": "지원 제외 (목록에서 숨김)", "event": "지원 제외", "log_next": "목록에서 숨김", "done": "목록에서 제거했습니다"},
     "reset": {"submit": "확인 필요", "next": "지원 여부 재검토", "event": None, "log_next": None, "done": "확인 필요 상태로 되돌렸습니다"},

@@ -6,10 +6,10 @@ const Job = (() => {
     { id: "todo", label: "착수 전", color: "var(--st-todo)" },
     { id: "drafting", label: "진행 중", color: "var(--st-drafting)" },
     { id: "submitted", label: "제출 완료", color: "var(--st-submitted)" },
-    { id: "passed", label: "서류합격", color: "var(--st-passed, #0f766e)" },
+    { id: "passed", label: "합격", color: "var(--st-passed, #0f766e)" },
     { id: "lapsed", label: "마감 지남", color: "var(--st-lapsed)" },
     { id: "skipped", label: "미지원", color: "var(--st-skipped)" },
-    { id: "rejected", label: "서류탈락", color: "var(--st-rejected)" },
+    { id: "rejected", label: "탈락", color: "var(--st-rejected)" },
   ];
   // "dropped"(지원 제외)는 STAGES에 넣지 않는다. 통계·목록에서 빠지고 “제외됨” 필터에서만 보인다.
   const DROPPED = "dropped";
@@ -373,13 +373,14 @@ const Job = (() => {
     if (st === "skipped") return h("div", { class: "when" }, "지원 안 함", h("small", null, "마감 후 미지원"));
     if (st === DROPPED) return h("div", { class: "when" }, "지원 제외", h("small", null, "목록에서 제거됨"));
     if (st === "submitted" || st === "passed" || st === "rejected") {
-      const label = st === "passed" ? "서류합격" : st === "submitted" ? "제출 완료" : "서류탈락";
+      const word = (p.submit || "").match(RESULT_WORD);
+      const label = word ? word[0] : st === "passed" ? "서류합격" : st === "submitted" ? "제출 완료" : "서류탈락";
       return h("div", { class: "when" }, label,
-        h("small", null, [p.loggedOn ? `${md(parseDate(p.loggedOn))} 마감분` : "", st === "submitted" ? "결과 대기" : st === "passed" ? "다음 전형 준비" : ""].filter(Boolean).join(" · ")));
+        h("small", null, [p.loggedOn ? `${md(parseDate(p.loggedOn))} 마감분` : "", st === "submitted" ? "결과 대기" : label === "최종합격" ? "" : st === "passed" ? "다음 전형 준비" : ""].filter(Boolean).join(" · ")));
     }
     const dl = p.deadline;
     if (dl.kind === "rolling") return h("div", { class: "when" }, "상시채용", h("small", null, dl.label && dl.label !== "상시채용" ? dl.label : "고정 마감 없음"));
-    if (dl.kind !== "fixed") return h("div", { class: "when" }, "마감일 미확인", h("small", null, dl.label || "원문 확인 필요"));
+    if (dl.kind !== "fixed") return h("div", { class: "when unknown", title: dl.label || "원문 확인 필요" }, "미정");
     const end = deadlineEnd(p), d = parseDate(dl.date), days = dayDiff(d, state.now);
     const chip = end < state.now ? h("span", { class: "dchip past" }, `마감 ${-days}일 지남`) : h("span", { class: `dchip ${urgency(days).cls}` }, days === 0 ? "오늘 마감" : `D-${days}`);
     return h("div", { class: "when" }, `${mdw(d)}${dl.time ? ` ${dl.time}` : ""}`, dl.time ? null : h("small", null, "시각 확인 필요"), chip);
@@ -414,11 +415,10 @@ const Job = (() => {
     return h("div", { class: `tr body${p._stage === DROPPED ? " is-dropped" : ""}`, id: `p-${i}`, role: "row",
       onclick: (e) => { if (!e.target.closest("a, button, input, select") && !String(getSelection())) Detail.open(p); } },
       h("div", { class: "who", role: "cell" }, h("span", { class: "st", style: `--c:${st.color}`, title: st.label }),
-        h("div", null, h("button", { type: "button", class: "who-open", title: "공고 상세 보기", onclick: () => Detail.open(p) }, p.company), p.priority && h("span", { class: "tag", title: "대시보드.md의 ‘우선순위 상’" }, "우선"), h("span", { class: "role" }, p.role))),
+        h("div", null, h("button", { type: "button", class: "who-open", title: "공고 상세 보기", onclick: () => Detail.open(p) }, p.company), p.priority && h("span", { class: "tag", title: "대시보드.md의 ‘우선순위 상’" }, "우선"), h("span", { class: "role", title: p.role }, p.role))),
       h("div", { class: "due", role: "cell" }, whenCell(p), nextProcessNote(p)),
       h("div", { class: "doc", role: "cell" },
-        h("div", { class: "prep" }, ...prepSteps(p).map((s) => h("span", { class: `pr ${s.state}`, title: s.title }, PREP[s.label] || s.label))),
-        h("small", { title: p.essay || "" }, p.essay ? `자소서 ${p.essay}` : "자소서 확인 필요")),
+        h("div", { class: "prep" }, ...prepSteps(p).map((s) => h("span", { class: `pr ${s.state}`, title: s.title }, PREP[s.label] || s.label)))),
       h("div", { class: "next", role: "cell", title: p.next || "" }, h("span", null, p.next || "다음 단계 미정")),
       h("div", { class: "act", role: "cell" }, actionButton(p)));
   }
@@ -433,7 +433,7 @@ const Job = (() => {
     const groups = [
       [{ id: "all", label: "전체", n: live.length }],
       [{ id: "active", label: "지원 가능", n: counts.todo + counts.drafting }, of("todo", "착수 전"), of("drafting", "진행 중")],
-      [of("submitted", "제출 완료"), of("passed", "서류합격"), of("rejected", "서류탈락")],
+      [of("submitted", "제출 완료"), of("passed", "합격"), of("rejected", "탈락")],
       [of("lapsed", "마감 지남")],
     ];
     $("#filters").replaceChildren(...groups.map((g) => h("div", { class: "fl-group", style: `--n:${g.length}` }, ...g.map((c) =>
@@ -447,7 +447,7 @@ const Job = (() => {
     rows.replaceChildren();
     $("#empty").hidden = items.length > 0;
     if (!items.length) return;
-    rows.append(h("div", { class: "tr head", role: "row" }, ...["회사 · 직무", "마감", "준비 상태", "다음 한 단계", ""].map((t) => h("span", null, t))));
+    rows.append(h("div", { class: "tr head", role: "row" }, ...["회사 · 직무", "마감", "준비", "다음 할 일", ""].map((t) => h("span", null, t))));
     for (const g of GROUPS) {
       const list = items.filter(({ p }) => g.stages.includes(p._stage));
       if (!list.length) continue;
@@ -457,7 +457,6 @@ const Job = (() => {
       });
       if (S.filter === "all") {
         rows.append(h("div", { class: "group-h", role: "presentation" }, g.label, h("small", null, `${list.length}건`)));
-        if (g.note) rows.append(h("p", { class: "group-note" }, g.note));
       }
       rows.append(...list.map(({ p, i }) => row(p, i)));
     }
@@ -484,26 +483,32 @@ const Job = (() => {
 
   /* ---------- 처리 (제출 완료 / 안 함 / 안 할 거임) ---------- */
 
+  const RESULTS = [["passed", "서류합격"], ["test_passed", "코딩테스트 합격"], ["interview_passed", "면접 합격"], ["final", "최종합격"],
+    ["rejected", "서류탈락"], ["test_failed", "코딩테스트 탈락"], ["interview_failed", "면접 탈락"]];
+  const RESULT_WORD = /최종합격|면접 합격|코딩테스트 합격|서류합격|면접 탈락|코딩테스트 탈락|서류탈락/;
   function menuItems(p) {
     const st = p._stage, items = [], canUndo = S.undoable.has(p.id);
-    if (canUndo) items.push({ label: "직전 처리 되돌리기", action: "undo" });
-    if (st === "submitted" && !canUndo) items.push({ label: "서류탈락으로 표시", action: "rejected", hint: "결과가 나온 공고를 탈락으로 정리합니다" });
-    if (st === "submitted" || st === "skipped" || st === DROPPED) {
-      if (!canUndo) items.push({ label: st === DROPPED ? "지원 대상으로 복구" : "확인 필요 상태로 되돌리기", action: "reset" });
-      return items;
+    const add = (action, label, hint) => items.push({ action, label, hint });
+    // 낸 뒤에는 어느 단계에서든 결과를 바꿔 적을 수 있다
+    if (st === "submitted" || st === "passed" || st === "rejected") {
+      const now = (p.submit || "").match(RESULT_WORD);
+      for (const [action, label] of RESULTS) if (!(now && now[0] === label) && !(st === "passed" && !now && action === "passed")) add(action, label);
+      if (st !== "submitted") add("submitted", "결과 대기로 되돌리기");
+    } else if (st === "skipped" || st === DROPPED) {
+      add("reset", st === DROPPED ? "지원 대상으로 복구" : "확인 필요 상태로 되돌리기");
+    } else {
+      add("submitted", "제출 완료…", "낸 파일을 고를 수 있어요");
+      if (st === "lapsed") add("skipped", "지원 안 함 (마감 지남)");
+      add("dropped", "목록에서 빼기");
     }
-    if (st === "passed") { if (!canUndo) items.push({ label: "전형 탈락으로 표시", action: "rejected", hint: "서류 합격 뒤 이후 전형에서 떨어졌을 때" }); return items; }
-    if (st === "rejected") { if (!canUndo) items.push({ label: "제출 완료로 되돌리기", action: "submitted", hint: "탈락 표시를 풀고 결과 대기로 돌립니다" }); return items; }
-    items.push({ label: "제출 완료로 표시…", action: "submitted", hint: "낸 파일을 고르면 제출본과 버전이 함께 남습니다" });
-    if (st === "lapsed") items.push({ label: "안 함 (마감 후 지원 안 했음)", action: "skipped", hint: "‘확인 필요’에서 빠집니다" });
-    items.push({ label: "안 할 거임 (목록에서 제거)", action: "dropped", hint: "목록·통계에서 숨깁니다. ‘제외됨’에서 복구할 수 있습니다" });
+    if (canUndo) add("undo", "직전 처리 되돌리기");
     return items;
   }
 
   function actionButton(p) {
     if (!p.editable || !menuItems(p).length) return null;
-    return h("button", { type: "button", class: "btn-sm", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": `${p.company} 처리`, onclick: (e) => openMenu(e.currentTarget, p) },
-      "처리", h("span", { "aria-hidden": "true" }, "▾"));
+    return h("button", { type: "button", class: "btn-sm", "aria-haspopup": "menu", "aria-expanded": "false", "aria-label": `${p.company} 처리`, title: "처리", onclick: (e) => openMenu(e.currentTarget, p) },
+      "⋯");
   }
 
   let menuFor = null;
@@ -541,7 +546,7 @@ const Job = (() => {
   let busy = false;
   async function applyStatus(p, action) {
     if (busy) return;
-    if (action === "submitted" && p._stage !== "rejected" && typeof Docs !== "undefined") return Docs.submit(p); // 낸 파일을 고르는 창
+    if (action === "submitted" && !["submitted", "passed", "rejected"].includes(p._stage) && typeof Docs !== "undefined") return Docs.submit(p); // 낸 파일을 고르는 창
     busy = true;
     try {
       const body = await api("/api/status", { id: p.id, action, expect: p.submit });
