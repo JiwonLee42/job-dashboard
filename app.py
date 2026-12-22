@@ -92,6 +92,13 @@ def _free_port() -> int:
 def main():
     # Finder에서 열면 셸 PATH가 없어 claude 명령을 못 찾는다
     os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", ""), str(Path.home() / ".local/bin"), "/opt/homebrew/bin", "/usr/local/bin"])
+    if "--test-notification" in sys.argv:  # 묶은 앱에서 알림이 되는지 확인할 때 쓴다
+        import notify_mac
+        SUPPORT.mkdir(parents=True, exist_ok=True)
+        import contextlib
+        with open(SUPPORT / "notify-test.log", "w", encoding="utf-8") as log, contextlib.redirect_stdout(log):
+            print("sent" if notify_mac.send("마감 알림 테스트", "이 알림이 보이면 설정이 끝난 거예요") else "failed")
+        return
     root = _root()
     data = SUPPORT / "data"
     data.mkdir(parents=True, exist_ok=True)
@@ -108,6 +115,9 @@ def main():
             break
         except OSError:
             time.sleep(0.1)
+    import alerts
+    import notify_mac
+    alerts.start(notify_mac.send)
     webview.create_window("커리어보드", url, width=1360, height=880, min_size=(980, 640))
     webview.start()
 

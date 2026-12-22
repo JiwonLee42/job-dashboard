@@ -5,6 +5,7 @@ const Settings = (() => {
     ai: '<path d="M12 4l1.8 5.2L19 11l-5.2 1.8L12 18l-1.8-5.2L5 11l5.2-1.8z"/>',
     look: '<circle cx="12" cy="12" r="7"/><path d="M12 5v14a7 7 0 0 0 0-14z" fill="currentColor"/>',
     talk: '<path d="M5 6h14v10H10l-4 3v-3H5z"/>',
+    bell: '<path d="M7 16v-5a5 5 0 0 1 10 0v5l1.500 2h-13zM10.500 20h3"/>',
     help: '<circle cx="12" cy="12" r="8"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.7.3-1 .8-1 1.5M12 16.4v.1"/>',
   };
   const icon = (name) => {
@@ -59,8 +60,19 @@ const Settings = (() => {
     const themeRow = row("테마", null, h("select", { class: "pf-select", onchange: (e) => setTheme(e.target.value) },
       ...[["system", "시스템"], ["light", "라이트"], ["dark", "다크"]].map(([v, n]) => h("option", { value: v, selected: themeChoice() === v || null }, n))));
 
+    const al = await (await fetch("/api/alerts")).json();
+    const saveAlerts = async () => { try { await api("/api/alerts/save", { on: alOn.checked, days: Number(alDays.value) }); toast("알림 설정을 저장했어요"); } catch (e) { toast(e.message, { error: true }); } };
+    const alOn = h("input", { type: "checkbox", role: "switch", class: "pf-switch", checked: al.on || null, onchange: saveAlerts });
+    const alDays = h("select", { class: "pf-select", onchange: saveAlerts },
+      ...[[0, "당일만"], [1, "하루 전부터"], [3, "3일 전부터"], [7, "7일 전부터"]].map(([v, n]) => h("option", { value: v, selected: al.days === v || null }, n)));
+    const alTest = h("button", { type: "button", class: "btn btn-sm", disabled: !al.available || null, onclick: async () => {
+      try { await api("/api/alerts/test", {}); toast("테스트 알림을 보냈어요"); } catch (e) { toast(e.message, { error: true }); }
+    } }, "보내기");
+
     const PAGES = [
       ["ai", "AI 연결", [group("공고를 읽는 방법", ...modeRows), apiGroup, apiNote]],
+      ["bell", "알림", [group("마감 알림", row("마감 알림 받기", "아직 안 낸 공고를 macOS 알림으로 알려 줘요", alOn), row("언제부터", null, alDays), row("테스트 알림", al.available ? null : "실행 프로그램에서만 보낼 수 있어요", alTest)),
+        h("p", { class: "pf-foot-note" }, "앱이 켜져 있는 동안 확인하고, 같은 공고는 하루에 한 번만 알려요.")]],
       ["look", "화면", [group(null, themeRow)]],
       ["talk", "말로 시키기", [group("Claude Code",
         h("div", { class: "pf-block" }, h("p", null, "터미널에 한 번 붙여 넣으면 “이 공고 넣어 줘”처럼 말로 시킬 수 있어요."),

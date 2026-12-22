@@ -43,6 +43,7 @@ import routine
 import plan
 import study
 import bank
+import alerts
 import blocks
 import vault
 import versions
@@ -58,7 +59,7 @@ def _job():
     return data
 
 
-GET_API = {"/api/settings": settings.public, "/api/intake": intake.state, "/api/data": _job, "/api/job": _job, "/api/study": lambda: study.scan(), "/api/plan": lambda: plan.scan(), "/api/portfolio": lambda: portfolio.scan(), "/api/routine": lambda: routine.scan(), "/api/intern": lambda: intern.scan()}
+GET_API = {"/api/settings": settings.public, "/api/alerts": alerts.options, "/api/intake": intake.state, "/api/data": _job, "/api/job": _job, "/api/study": lambda: study.scan(), "/api/plan": lambda: plan.scan(), "/api/portfolio": lambda: portfolio.scan(), "/api/routine": lambda: routine.scan(), "/api/intern": lambda: intern.scan()}
 
 
 # 쿼리를 받는 읽기 전용 API: 서류 버전 · 경험/문항 은행 · 누적 리포트
@@ -237,6 +238,7 @@ POST_API = {
     "/api/posting/parse": lambda b: plain.parse(str(b.get("text", ""))),
     "/api/posting/add": lambda b: {"posting": store.add({k: b.get(k) for k in ("company", "role", "deadline_date", "deadline_time", "rolling", "employment", "location", "stack", "summary", "next", "url") if k in b})},
     "/api/settings/save": settings.save,
+    "/api/alerts/save": alerts.save, "/api/alerts/test": alerts.test,
     "/api/posting/remove": lambda b: {"message": store.remove(str(b["id"]))},
     "/api/versions/save": lambda b: versions.save_version(str(b.get("doc", "")), str(b.get("note", ""))),
     "/api/versions/restore": lambda b: versions.restore(str(b.get("doc", "")), str(b.get("file", ""))),
@@ -344,7 +346,7 @@ class Handler(BaseHTTPRequestHandler):
             result = route(body)
         except (ValueError, KeyError, TypeError):
             return self._json(400, {"ok": False, "error": "요청 형식이 올바르지 않습니다"})
-        except (edit.EditError, plan.PlanError, routine.RoutineError, intake.IntakeError, essay.EssayError, versions.VersionError, settings.SettingsError, store.StoreError, llm.LLMError, plain.PlainError) as exc:
+        except (alerts.AlertError, edit.EditError, plan.PlanError, routine.RoutineError, intake.IntakeError, essay.EssayError, versions.VersionError, settings.SettingsError, store.StoreError, llm.LLMError, plain.PlainError) as exc:
             return self._json(exc.status, {"ok": False, "error": str(exc)})
         except OSError as exc:
             return self._json(500, {"ok": False, "error": f"파일을 쓰지 못했습니다: {exc}"})

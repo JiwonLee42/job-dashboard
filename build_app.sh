@@ -4,6 +4,8 @@
 set -e
 cd "$(dirname "$0")"
 .venv/bin/pyinstaller --noconfirm --windowed --name job-dashboard \
+  --icon assets/icon.icns \
+  --osx-bundle-identifier io.github.job-dashboard \
   --add-data "static:static" \
   app.py
 echo "완료: dist/job-dashboard.app"

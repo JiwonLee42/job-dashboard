@@ -13,6 +13,7 @@
 .pf-ic.ai { background: #7b61d9; }
 .pf-ic.look { background: #2f86c8; }
 .pf-ic.talk { background: #2f9d6a; }
+.pf-ic.bell { background: #d9803a; }
 .pf-ic.help { background: #7d8791; }
 .pf-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .pf-head { display: flex; align-items: center; justify-content: space-between; padding: 14px 16px 10px 24px; }
