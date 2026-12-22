@@ -2,6 +2,10 @@ name: build
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: MSIX version (x.y.z)
+        default: "1.0.3"
   push:
     tags: ["v*"]
 
@@ -41,6 +45,22 @@ jobs:
         if: matrix.name == 'windows'
         shell: pwsh
         run: Compress-Archive -Path dist/job-dashboard -DestinationPath job-dashboard-windows.zip
+      # Store에 올릴 파일. 서명은 Store가 해 주므로 받기 파일(Release)에는 붙이지 않는다.
+      - name: msix (windows)
+        if: matrix.name == 'windows'
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_NAME: ${{ vars.MSIX_PUBLISHER_NAME }}
+          MSIX_DISPLAY_NAME: ${{ vars.MSIX_DISPLAY_NAME }}
+          TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version }}
+        run: ./packaging/msix/pack.ps1 -Version $env:TAG.TrimStart('v') -TestInstall
+      - uses: actions/upload-artifact@v4
+        if: matrix.name == 'windows'
+        with:
+          name: job-dashboard-windows-msix
+          path: job-dashboard-windows.msix
       - name: zip (mac)
         if: matrix.name == 'mac'
         run: ditto -c -k --keepParent dist/job-dashboard.app job-dashboard-mac.zip
