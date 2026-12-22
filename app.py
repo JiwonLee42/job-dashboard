@@ -20,6 +20,9 @@ APP = "job-dashboard"
 SUPPORT = Path.home() / "Library" / "Application Support" / APP
 CONFIG = SUPPORT / "config.json"
 DASH_REL = Path("00_마스터_현황") / "대시보드.md"
+OBSIDIAN_CONFIG = Path.home() / "Library" / "Application Support" / "obsidian" / "obsidian.json"
+DEMO_ROOT = Path(__file__).resolve().parent / "demo" / "vault" / "취준"
+DEMO_PLAN = Path(__file__).resolve().parent / "demo" / "vault" / "계획" / "위클리먼슬리계획"
 
 
 def _osa(script: str) -> str:
@@ -36,6 +39,22 @@ def _pick_root():
     return Path(out) if out else None
 
 
+def _find_obsidian_root():
+    """최근에 열었던 옵시디언 Vault 중 대시보드가 있는 곳을 자동으로 찾는다."""
+    try:
+        data = json.loads(OBSIDIAN_CONFIG.read_text(encoding="utf-8"))
+        vaults = sorted((data.get("vaults") or {}).values(), key=lambda v: (not v.get("open", False), -v.get("ts", 0)))
+        for item in vaults:
+            root = Path(item.get("path", "")).expanduser()
+            # 기존 Vault는 취준 자료를 portfolios 아래에 둔 구조도 지원한다.
+            for candidate in (root, root / "portfolios"):
+                if (candidate / DASH_REL).is_file():
+                    return candidate
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
 def _root() -> Path:
     if CONFIG.is_file():
         try:
@@ -44,6 +63,15 @@ def _root() -> Path:
                 return root
         except (KeyError, ValueError, OSError):
             pass
+    auto = _find_obsidian_root()
+    if auto:
+        SUPPORT.mkdir(parents=True, exist_ok=True)
+        CONFIG.write_text(json.dumps({"root": str(auto)}, ensure_ascii=False), encoding="utf-8")
+        return auto
+    if (DEMO_ROOT / DASH_REL).is_file():
+        SUPPORT.mkdir(parents=True, exist_ok=True)
+        CONFIG.write_text(json.dumps({"root": str(DEMO_ROOT), "demo": True}, ensure_ascii=False), encoding="utf-8")
+        return DEMO_ROOT
     while True:
         root = _pick_root()
         if root is None:
@@ -68,6 +96,8 @@ def main():
     port = _free_port()
     import serve  # 앱으로 묶을 때 함께 들어가도록 여기서 가져온다
     argv = ["--port", str(port), "--md", str(root / DASH_REL), "--root", str(root), "--data-dir", str(data)]
+    if root == DEMO_ROOT and DEMO_PLAN.is_dir():
+        argv += ["--plan-dir", str(DEMO_PLAN)]
     threading.Thread(target=serve.main, args=(argv,), daemon=True).start()
     url = f"http://127.0.0.1:{port}/"
     for _ in range(100):
@@ -76,7 +106,7 @@ def main():
             break
         except OSError:
             time.sleep(0.1)
-    webview.create_window("취업 대시보드", url, width=1360, height=880, min_size=(980, 640))
+    webview.create_window("커리어보드", url, width=1360, height=880, min_size=(980, 640))
     webview.start()
 
 

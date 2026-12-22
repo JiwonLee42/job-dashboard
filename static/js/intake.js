@@ -10,15 +10,22 @@ const Intake = (() => {
     $("#intakeRun").hidden = false;
     const secs = ((job.finished || Date.now() / 1000) - job.started);
     const st = $("#intakeState");
-    st.textContent = job.status === "running" ? `분석 중 · ${fmtSec(secs)} 경과${mode === "api" ? " (보통 몇 초)" : " (보통 2~5분)"}`
+    const label = job.status === "running" ? `분석 중 · ${fmtSec(secs)} 경과${mode === "api" ? " (보통 몇 초)" : " (보통 2~5분)"}`
       : job.status === "done" ? `완료 · ${fmtSec(secs)} 걸림` : "실패";
+    st.replaceChildren(...(job.status === "running" ? [h("span", { class: "spinner", "aria-hidden": "true" })] : []), label);
     st.dataset.state = job.status;
+    let bar = $("#intakeBar");
+    if (!bar) { bar = h("div", { class: "load-bar", id: "intakeBar", "aria-hidden": "true" }, h("i")); st.after(bar); }
+    bar.hidden = job.status !== "running";
     $("#intakeLog").replaceChildren(...job.log.slice(-8).map((l) => h("li", null, l)));
     const box = $("#intakeResult");
     box.hidden = job.status === "running";
-    if (job.status !== "running") box.textContent = job.error || job.result || "";
+    if (job.status !== "running") {
+      if (job.error) box.replaceChildren(job.error);
+      else box.replaceChildren(Markdown.render(job.result || ""));
+    }
     $("#intakeBtn").disabled = job.status === "running";
-    $("#intakeBtn").textContent = job.status === "running" ? "분석 중…" : "AI로 분석해서 추가";
+    $("#intakeBtn").replaceChildren(...(job.status === "running" ? [h("span", { class: "spinner", "aria-hidden": "true" }), "분석 중"] : ["AI로 분석해서 추가"]));
   }
 
   async function poll(id) {

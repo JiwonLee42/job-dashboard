@@ -165,7 +165,7 @@ function applyRoute() {
   $$(".page").forEach((p) => { p.hidden = p.dataset.page !== route; });
   $$(".nav-item").forEach((a) => { const on = a.dataset.route === route; a.classList.toggle("active", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
   $("#pageTitle").textContent = TITLES[route];
-  document.title = `${route === "home" ? "홈" : TITLES[route]} · 취준기록`;
+  document.title = `${route === "home" ? "홈" : TITLES[route]} · 커리어보드`;
   document.body.classList.remove("nav-open");
   $("#menuBtn").setAttribute("aria-expanded", "false");
   if (Pages[route] && Pages[route].show) Pages[route].show(changed);
