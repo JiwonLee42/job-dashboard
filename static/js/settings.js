@@ -43,6 +43,7 @@ const Settings = (() => {
 
     const MODES = [
       ["claude-code", "Claude Code", s.claudeCode ? "API 키 없이 · 몇 분 걸리고 구독 사용량을 써요" : "claude 명령을 찾지 못했어요. 설치하고 로그인해 주세요"],
+      ["codex", "Codex", s.codex ? "API 키 없이 · ChatGPT 구독 사용량을 써요. 직무분석 문서는 만들지 않아요" : "codex 명령을 찾지 못했어요. 설치하고 로그인해 주세요"],
       ["api", "API", "몇 초 · 공고 한 건에 1원 안팎"],
       ["none", "AI 없이", "규칙으로 읽고 등록 전에 직접 고쳐요"],
     ];

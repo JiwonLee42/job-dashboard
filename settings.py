@@ -1,6 +1,7 @@
 """설정: 공고 넣기에 쓸 AI를 고른다.
 
 - claude-code : 이 컴퓨터의 Claude Code 로그인으로 직무분석·지원전략까지 만든다(구독 사용량, 몇 분).
+- codex       : 이 컴퓨터의 Codex 로그인으로 공고를 읽고 자소서 문단을 잇는다(구독 사용량). 깊은 분석은 Claude Code 몫.
 - api         : OpenAI 호환 API로 공고에서 마감·회사·직무만 뽑는다(몇 초, 거의 무료).
   아래 PRESETS 중 하나를 고르거나 '직접 입력'으로 주소와 모델을 넣는다.
 키는 `<data-dir>/settings.json`(권한 600)에 업체별로 저장하고 화면에는 끝 4자리만 돌려준다.
@@ -77,8 +78,21 @@ def public() -> dict:
         k = s["api"]["keys"].get(pid) or (os.environ.get(p["env"], "") if p["env"] else "")
         tails[pid] = {"hasKey": bool(k) or bool(p.get("nokey")), "tail": k[-4:] if k else "", "fromEnv": not s["api"]["keys"].get(pid) and bool(k)}
     presets = {pid: {k: v for k, v in p.items() if k not in ("env", "price")} for pid, p in PRESETS.items()}
-    return {"provider": s["provider"], "autoDeep": s["autoDeep"], "claudeCode": bool(shutil.which("claude")),
+    return {"provider": s["provider"], "autoDeep": s["autoDeep"], "claudeCode": bool(shutil.which("claude")), "codex": bool(codex_path()),
             "mcp": mcp_command(), "presets": presets, "keys": tails, "api": {"preset": s["api"]["preset"], "base_url": s["api"]["base_url"], "model": s["api"]["model"]}}
+
+
+def codex_path() -> str:
+    """codex 명령 위치. 실행 프로그램은 셸 PATH 가 없어서 노드 버전 관리자 폴더도 찾아본다."""
+    found = shutil.which("codex")
+    if found:
+        return found
+    home = Path.home()
+    for pattern in (".local/share/mise/installs/node/*/bin/codex", ".nvm/versions/node/*/bin/codex", ".volta/bin/codex"):
+        hits = sorted(home.glob(pattern))
+        if hits:
+            return str(hits[-1])
+    return ""
 
 
 def mcp_command() -> str:
@@ -95,7 +109,7 @@ def _valid_url(u: str) -> bool:
 def save(body: dict) -> dict:
     s = load()
     prov = str(body.get("provider", s["provider"]))
-    if prov not in ("claude-code", "api", "none"):
+    if prov not in ("claude-code", "codex", "api", "none"):
         raise SettingsError(400, "알 수 없는 연결 방식이에요")
     s["provider"] = prov
     if "autoDeep" in body:

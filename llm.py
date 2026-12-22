@@ -9,6 +9,8 @@
 import json
 import os
 import re
+import subprocess
+import tempfile
 import urllib.error
 import urllib.request
 from datetime import date, datetime
@@ -98,7 +100,38 @@ def _count(tin: int, tout: int):
     _usage_file().write_text(json.dumps(d), encoding="utf-8")
 
 
+# 공고 본문은 믿을 수 없는 글이라, Codex 가 명령 실행·파일 읽기·웹 접속 같은 도구를 쓰지 못하게 끄고 부른다.
+CODEX_OFF = ("shell_tool", "unified_exec", "apps", "plugins", "hooks", "multi_agent", "browser_use", "browser_use_external",
+             "in_app_browser", "computer_use", "image_generation", "skill_search", "tool_suggest")
+
+
+def _codex(prompt: str, timeout: int) -> str:
+    path = settings.codex_path()
+    if not path:
+        raise LLMError(409, "Codex(codex 명령)를 찾지 못했어요. 설치하고 codex login 으로 로그인해 주세요")
+    with tempfile.TemporaryDirectory(prefix="jd-codex-") as tmp:
+        out = Path(tmp) / "answer.txt"
+        cmd = [path, "exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "--ignore-rules",
+               "--sandbox", "read-only", "--color", "never", "-C", tmp, "-c", 'web_search="disabled"', "-o", str(out)]
+        for feature in CODEX_OFF:
+            cmd += ["--disable", feature]
+        env = {**os.environ, "PATH": os.pathsep.join([str(Path(path).parent), os.environ.get("PATH", "")])}  # codex 는 node 가 필요하다
+        try:
+            done = subprocess.run(cmd + ["-"], input=prompt, capture_output=True, text=True, encoding="utf-8", timeout=timeout, env=env)
+        except subprocess.TimeoutExpired:
+            raise LLMError(502, "Codex 응답이 너무 오래 걸렸어요. 다시 시도해 주세요")
+        except OSError as e:
+            raise LLMError(502, f"Codex를 실행하지 못했어요: {e}")
+        text = out.read_text(encoding="utf-8").strip() if out.is_file() else ""
+        if done.returncode != 0 or not text:
+            tail = (done.stderr or done.stdout or "").strip().splitlines()
+            raise LLMError(502, f"Codex가 답하지 못했어요. codex login 상태를 확인해 주세요. {tail[-1][:200] if tail else ''}".strip())
+        return text
+
+
 def chat_text(system: str, user: str, max_tokens: int = 4000, as_json: bool = False, timeout: int = 180) -> str:
+    if settings.load()["provider"] == "codex":
+        return _codex(f"{system}\n\n아래 내용만 보고 답해라. 도구를 쓰지 말고 답만 출력해라.\n\n---\n{user}", max(timeout, 180))
     key = _key()
     if not key:
         raise LLMError(409, status()["detail"])

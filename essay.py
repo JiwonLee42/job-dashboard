@@ -87,7 +87,7 @@ def _claude(prompt: str) -> str:
 def _run(key: str, prompt: str, source: str, mode: str):
     job = _jobs[key]
     try:
-        text = (llm.chat_text(SYSTEM, prompt) if mode == "api" else _claude(prompt)).strip()
+        text = (llm.chat_text(SYSTEM, prompt) if mode in ("api", "codex") else _claude(prompt)).strip()
         if not text:
             raise EssayError(502, "AI가 빈 답을 보냈어요. 다시 시도해 주세요")
         _update(key, {"result": text, "source": source})

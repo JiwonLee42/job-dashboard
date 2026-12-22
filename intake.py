@@ -43,6 +43,10 @@ def provider() -> dict:
         return {"connected": True, "name": "AI 없이", "mode": "none", "detail": ""}
     if settings.load()["provider"] == "api":
         return {**llm.status(), "mode": "api"}
+    if settings.load()["provider"] == "codex":
+        ok = bool(settings.codex_path())
+        return {"connected": ok, "name": "Codex" if ok else None, "mode": "codex",
+                "detail": "이 컴퓨터의 Codex 로그인으로 실행" if ok else "Codex(codex 명령)를 찾지 못했습니다. 설치하고 codex login 으로 로그인해 주세요."}
     path = shutil.which("claude")
     if path:
         return {"connected": True, "name": "Claude Code", "mode": "claude-code", "detail": "이 컴퓨터의 Claude Code 로그인으로 실행"}
@@ -144,7 +148,7 @@ def _run_api(job: dict, text: str):
         job["result"] = f"{p['company']} · {p['role']}\n마감: {dl}{' ' + f['deadline_time'] if f.get('deadline_time') else ''}\n{f.get('summary') or ''}"
         if f.get("confidence") == "low":
             job["result"] += "\n(AI가 확신하지 못했어요. 마감일을 한 번 확인해 주세요)"
-        if settings.load()["autoDeep"] and claude_available():
+        if settings.load()["provider"] == "api" and settings.load()["autoDeep"] and claude_available():
             quick = job["result"]
             job["log"].append("등록 완료 · Claude Code로 직무분석·지원전략 작성 중")
             _run(job, url or f"{p['company']} {p['role']} 공고. 요약: {f.get('summary') or ''}")
@@ -177,7 +181,7 @@ def start(body: dict) -> dict:
         job = {"id": uuid.uuid4().hex[:12], "status": "running", "input": text[:200], "log": [],
                "result": "", "error": "", "started": time.time(), "finished": None}
         _jobs[job["id"]] = job
-    threading.Thread(target=_run if deep or provider()["mode"] != "api" else _run_api, args=(job, text), daemon=True).start()
+    threading.Thread(target=_run if deep or provider()["mode"] == "claude-code" else _run_api, args=(job, text), daemon=True).start()
     return {"id": job["id"]}
 
 

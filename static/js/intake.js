@@ -72,6 +72,7 @@ const Intake = (() => {
     $("#intakeSub").textContent = p.connected
       ? (mode === "none" ? "회사와 마감일을 읽어 확인 창을 띄워요."
         : mode === "api" ? `회사, 직무, 마감일을 뽑아 바로 추가해요${u}`
+        : mode === "codex" ? "Codex가 회사, 직무, 마감일을 뽑아 추가해요."
         : "직무분석과 지원전략까지 만들어요. 보통 2~5분 걸려요.")
       : "AI를 연결하면 붙여넣은 공고를 바로 분석해요.";
     const ai = $("#intakeAi");
