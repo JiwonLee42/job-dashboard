@@ -11,6 +11,11 @@
 import re
 import shutil
 from pathlib import Path
+import sys
+
+# 영어 윈도우 콘솔은 한글을 못 찍어 멈추므로, 못 찍는 글자는 바꿔서 내보낸다
+if sys.stdout:
+    sys.stdout.reconfigure(errors="replace")
 
 HERE = Path(__file__).resolve().parent
 VAULT = HERE / "vault"

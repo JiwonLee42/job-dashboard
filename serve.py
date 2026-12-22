@@ -48,6 +48,10 @@ import blocks
 import vault
 import versions
 
+# 영어 윈도우 콘솔은 한글을 못 찍어 멈추므로, 못 찍는 글자는 바꿔서 내보낸다
+if sys.stdout:
+    sys.stdout.reconfigure(errors="replace")
+
 STATIC = (Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "static").resolve()  # 앱으로 묶으면 _MEIPASS 안에 있다
 DOC_ROOTS = [parse.ROOT / "00_마스터_현황", parse.ROOT / "01_portfolio", parse.ROOT / "02_applications"]
 MAX_BODY = 65536  # 한글 300줄을 한 번에 붙여넣어도 들어가도록
