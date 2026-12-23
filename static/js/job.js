@@ -18,7 +18,7 @@ const Job = (() => {
     { id: "lapsed", label: "마감 지남 · 확인 필요", stages: ["lapsed"], note: "마감일이 지났는데 제출 기록이 없습니다. 각 행의 ‘처리’ 버튼으로 제출 완료 또는 안 함으로 정리하세요." },
     { id: "done", label: "제출 · 결과", stages: ["submitted", "passed", "rejected"] },
   ];
-  const FILTER_STAGES = { active: ["todo", "drafting"] }; // 필터 값: all | active | 단계 id | dropped
+  const FILTER_STAGES = { active: ["todo", "drafting"], prep: ["todo", "drafting", "lapsed"], result: ["passed", "rejected"] }; // 필터 값: all | active | prep | result | 단계 id | dropped
 
   const S = { filter: "all", range: "all", undoable: new Set(), tab: localStorage.getItem("jobTab") || "now", view: localStorage.getItem("ledgerView") || "table" };
   const data = () => state.job;
@@ -401,17 +401,16 @@ const Job = (() => {
     if (S.filter === DROPPED) S.filter = "all";
     $("#total").textContent = `${live.length}건`;
     const counts = Object.fromEntries(STAGES.map((s) => [s.id, live.filter((p) => p._stage === s.id).length]));
-    // 한 줄 파이프라인: 전체 / 준비하는 중 / 낸 뒤 / 놓친 것
-    const of = (id, label) => ({ id, label, n: counts[id] });
-    const groups = [
-      [{ id: "all", label: "전체", n: live.length }],
-      [{ id: "active", label: "지원 가능", n: counts.todo + counts.drafting }, of("todo", "착수 전"), of("drafting", "진행 중")],
-      [of("submitted", "제출 완료"), of("passed", "합격"), of("rejected", "탈락")],
-      [of("lapsed", "마감 지남")],
+    // 진행 중, 제출, 결과 세 칸. 고른 칸을 다시 누르면 전체로 돌아간다
+    const boxes = [
+      { id: "prep", label: "진행 중", n: counts.todo + counts.drafting + counts.lapsed, note: counts.lapsed ? `마감 지남 ${counts.lapsed}` : "" },
+      { id: "submitted", label: "제출", n: counts.submitted, note: counts.submitted ? "결과 대기" : "" },
+      { id: "result", label: "결과", n: counts.passed + counts.rejected, note: counts.passed + counts.rejected ? `합격 ${counts.passed} · 탈락 ${counts.rejected}` : "" },
     ];
-    $("#filters").replaceChildren(...groups.map((g) => h("div", { class: "fl-group", style: `--n:${g.length}` }, ...g.map((c) =>
-      h("button", { type: "button", class: `fl${c.n ? "" : " zero"}`, "aria-pressed": String(S.filter === c.id), onclick: () => setFilter(c.id) },
-        h("b", null, c.n), h("span", null, c.label))))));
+    $("#filters").replaceChildren(...boxes.map((c) =>
+      h("button", { type: "button", class: "ft", "aria-pressed": String(S.filter === c.id), onclick: () => setFilter(S.filter === c.id ? "all" : c.id) },
+        h("span", null, c.label), h("b", null, c.n), h("small", null, c.note))),
+      ...(S.filter === "all" ? [] : [h("button", { type: "button", class: "ft-all", onclick: () => setFilter("all") }, "전체 보기")]));
 
     const items = posts().map((p, i) => ({ p, i })).filter(({ p }) => inFilter(p));
     if (S.view === "board") { $("#empty").hidden = items.length > 0; return renderBoard(items.map(({ p }) => p)); }

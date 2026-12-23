@@ -191,16 +191,6 @@ body.pd-dock #rows .tr > :nth-child(n+4) { display: none; }
 /* 공고 단계 필터: 한 줄로 맞추고 흐름대로 묶는다 */
 #ledger .toolbar { display: block; padding-inline: 20px; }
 #filters { display: flex; flex-wrap: nowrap; gap: 8px; width: 100%; }
-.fl-group { display: flex; flex: var(--n) 1 0; gap: 2px; min-width: 0; padding: 4px; border-radius: 16px; background: var(--fill); }
-.fl { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 1px; min-width: 0; padding: 8px 2px; border: 0; border-radius: 12px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
-.fl b { font-size: 19px; font-weight: 400; line-height: 1.25; color: var(--title); font-variant-numeric: tabular-nums; }
-.fl span { max-width: 100%; overflow: hidden; font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
-.fl:hover { background: color-mix(in srgb, var(--chip) 55%, transparent); }
-.fl[aria-pressed="true"] { background: var(--chip); color: var(--primary-text); }
-.fl[aria-pressed="true"] b { font-weight: 500; color: var(--primary-text); }
-.fl.zero b { color: var(--subtle); }
-body.pd-dock .fl span { font-size: 11px; }
-@media (max-width: 1100px) { #filters { gap: 5px; } .fl-group { padding: 3px; gap: 0; } .fl span { font-size: 11px; } }
 
 /* 공고 표: 다섯 칸, 모두 세로 가운데 */
 #rows .tr { grid-template-columns: minmax(150px, 1.1fr) 136px 164px minmax(160px, 1.5fr) 72px; gap: 16px; align-items: center; padding: 12px 22px; }
@@ -456,3 +446,14 @@ body.pd-dock #rows .tr { grid-template-columns: minmax(0, 1fr) 148px 164px; }
 .fn-track { display: flex; justify-content: center; }
 .fn-track i { height: 30px; min-width: 6px; border-radius: 6px; background: var(--primary); }
 .fn-row b { text-align: right; font-weight: 600; color: var(--title); }
+
+/* 공고 상태 칸: 진행 중, 제출, 결과 */
+#filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ft { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: baseline; column-gap: 8px; min-width: 168px; padding: 10px 16px; border: 1px solid transparent; border-radius: 12px; background: var(--fill); color: var(--text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.ft b { font-size: 20px; font-weight: 600; color: var(--title); }
+.ft small { grid-column: 1 / -1; min-height: 1.5em; font-size: 12px; color: var(--muted); }
+.ft[aria-pressed="true"] { border-color: var(--primary); }
+.ft[aria-pressed="true"] b { color: var(--primary-text); }
+.ft-all { border: 0; background: none; padding: 6px 10px; border-radius: 8px; color: var(--muted); font: inherit; font-size: 13px; cursor: pointer; }
+.ft-all:hover { background: var(--fill); color: var(--title); }
+@media (max-width: 600px) { .ft { flex: 1; min-width: 0; padding: 10px 12px; } }
