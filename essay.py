@@ -61,11 +61,14 @@ def get(body: dict) -> dict:
     key = _key(body)
     d, job = _read().get(key, {}), _jobs.get(key, {})
     return {"ids": d.get("ids"), "texts": d.get("texts", {}), "result": d.get("result", ""), "source": d.get("source", ""),
-            "status": job.get("status", ""), "error": job.get("error", ""),
+            "status": job.get("status", ""), "error": job.get("error", ""), "questions": d.get("questions", []),
             "seconds": round(time.time() - job["started"]) if job else 0}
 
 
 def save(body: dict) -> dict:
+    if isinstance(body.get("questions"), list):  # 지원 화면에서 복사해 온 문항
+        _update(_key(body), {"questions": [str(q).strip()[:600] for q in body["questions"] if str(q).strip()][:12]})
+        return {}
     values = {"ids": [str(i) for i in body.get("ids") or []][:30]}
     if isinstance(body.get("texts"), dict):  # 블록을 고친 글. 원본과 같은 것은 화면이 보내지 않는다
         values["texts"] = {str(k): str(v)[:5000] for k, v in list(body["texts"].items())[:60]}

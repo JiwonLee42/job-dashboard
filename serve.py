@@ -242,7 +242,10 @@ def _routine_toggle(b):
 
 POST_API = {
     "/api/docs/open": lambda b: versions.open_file(str(b.get("path", ""))),
+    "/api/docs/save": lambda b: versions.save_text(str(b.get("path", "")), str(b.get("text", ""))),
+    "/api/docs/upload": lambda b: versions.upload(str(b.get("kind", "")), str(b.get("name", "")), str(b.get("data", ""))),
     "/api/posting/parse": lambda b: plain.parse(str(b.get("text", ""))),
+    "/api/posting/update": lambda b: {"message": store.update(str(b["id"]), {k: b.get(k) for k in ("company", "role", "deadline_date", "deadline_time", "rolling", "url") if k in b})},
     "/api/posting/add": lambda b: {"posting": store.add({k: b.get(k) for k in ("company", "role", "deadline_date", "deadline_time", "rolling", "employment", "location", "stack", "summary", "next", "url") if k in b})},
     "/api/settings/save": settings.save,
     "/api/alerts/save": alerts.save, "/api/alerts/test": alerts.test,
@@ -353,7 +356,8 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             length = -1
-        if not 0 < length <= MAX_BODY:
+        limit = versions.UPLOAD_MAX * 4 // 3 + 1024 if urlparse(self.path).path == "/api/docs/upload" else MAX_BODY  # 파일은 base64 로 온다
+        if not 0 < length <= limit:
             return self._json(400, {"ok": False, "error": "요청 형식이 올바르지 않습니다"})
         try:
             body = json.loads(self.rfile.read(length))

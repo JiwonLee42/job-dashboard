@@ -4,9 +4,12 @@
 - codex       : 이 컴퓨터의 Codex 로그인으로 공고를 읽고 자소서 문단을 잇는다(구독 사용량). 깊은 분석은 Claude Code 몫.
 - api         : OpenAI 호환 API로 공고에서 마감·회사·직무만 뽑는다(몇 초, 거의 무료).
   아래 PRESETS 중 하나를 고르거나 '직접 입력'으로 주소와 모델을 넣는다.
-키는 `<data-dir>/settings.json`(권한 600)에 업체별로 저장하고 화면에는 끝 4자리만 돌려준다.
+키는 `<data-dir>/settings.json` 에 업체별로 저장하고 화면에는 끝 4자리만 돌려준다.
+윈도우는 파일 권한(600)이 통하지 않아서 키를 DPAPI 로 암호화해 둔다. 그 윈도우 계정만 풀 수 있다.
+맥·리눅스는 암호화하지 않고 내 계정만 읽는 권한(600)으로 둔다.
 모델 이름은 업체가 바꿀 수 있어서 기본값은 참고용이다. 안 맞으면 설정에서 고치면 된다.
 """
+import base64
 import json
 import os
 import shutil
@@ -15,6 +18,7 @@ import sys
 
 import shlex
 from pathlib import Path
+from urllib.parse import urlparse
 
 import edit
 import parse
@@ -48,6 +52,62 @@ def _file():
     return edit.DATA_DIR / "settings.json"
 
 
+SEALED = "dpapi:"
+
+
+def _dpapi(data: bytes, seal: bool) -> bytes:
+    """윈도우 DPAPI. 실패하면 OSError."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Blob(ctypes.Structure):
+        _fields_ = [("size", wintypes.DWORD), ("data", ctypes.POINTER(ctypes.c_char))]
+
+    buf = ctypes.create_string_buffer(data, len(data))
+    src, out = Blob(len(data), ctypes.cast(buf, ctypes.POINTER(ctypes.c_char))), Blob()
+    crypt = ctypes.WinDLL("crypt32", use_last_error=True)
+    call = crypt.CryptProtectData if seal else crypt.CryptUnprotectData
+    if not call(ctypes.byref(src), None, None, None, None, 0x1, ctypes.byref(out)):  # 0x1: 창을 띄우지 않는다
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        return ctypes.string_at(out.data, out.size)
+    finally:
+        free = ctypes.WinDLL("kernel32").LocalFree
+        free.argtypes = [ctypes.c_void_p]
+        free(out.data)
+
+
+def _seal(key: str) -> str:
+    if sys.platform != "win32" or not key or key.startswith(SEALED):
+        return key
+    return SEALED + base64.b64encode(_dpapi(key.encode("utf-8"), True)).decode("ascii")
+
+
+def _reveal(value: str) -> str:
+    if not value.startswith(SEALED):
+        return value
+    try:
+        return _dpapi(base64.b64decode(value[len(SEALED):]), False).decode("utf-8")
+    except (OSError, ValueError, AttributeError):  # 다른 컴퓨터에서 옮겨 온 파일 등: 다시 넣게 한다
+        return ""
+
+
+def _write(s: dict):
+    """키를 암호화해서 쓴다. 받은 값은 바꾸지 않는다."""
+    api = {**s["api"], "keys": {k: _seal(v) for k, v in s["api"]["keys"].items()}}
+    edit.DATA_DIR.mkdir(parents=True, exist_ok=True)
+    f = _file()
+    if f.is_file():
+        try:
+            json.loads(f.read_text(encoding="utf-8"))
+        except ValueError:  # 깨진 파일은 덮어쓰기 전에 남겨 둔다
+            os.replace(f, f.with_suffix(".broken"))
+    tmp = f.with_suffix(".tmp")
+    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as out:
+        out.write(json.dumps({**s, "api": api}, ensure_ascii=False, indent=1))
+    os.replace(tmp, f)
+
+
 def load() -> dict:
     try:
         d = json.loads(_file().read_text(encoding="utf-8"))
@@ -59,12 +119,20 @@ def load() -> dict:
     keys = dict(old.get("keys") or {})
     if old.get("key") and preset not in keys:  # 예전 형식(키 하나)을 옮긴다
         keys[preset] = old["key"]
+    plain = [k for k in keys.values() if k and not k.startswith(SEALED)]
+    keys = {k: r for k, v in keys.items() if (r := _reveal(v))}
     api = {"preset": preset, "base_url": old.get("base_url") or p["base_url"], "model": old.get("model") or p["model"], "keys": keys}
     provider = d.get("provider")
     if not provider:  # 고른 적이 없고 API 키도 없으면, 설치된 Claude Code 를 바로 쓴다
         has_key = keys.get(preset) or os.environ.get(p["env"] or "", "")
         provider = "claude-code" if not has_key and shutil.which("claude") else "api"
-    return {"provider": provider, "autoDeep": bool(d.get("autoDeep")), "api": api}
+    s = {"provider": provider, "autoDeep": bool(d.get("autoDeep")), "api": api}
+    if plain and sys.platform == "win32":  # 예전 버전이 그대로 적어 둔 키는 처음 읽을 때 암호화한다
+        try:
+            _write(s)
+        except OSError:
+            pass
+    return s
 
 
 def key_for(s: dict) -> str:
@@ -110,7 +178,13 @@ def mcp_command() -> str:
 
 
 def _valid_url(u: str) -> bool:
-    return u.startswith("https://") or u.startswith(("http://localhost", "http://127.0.0.1"))
+    try:
+        p = urlparse(u)
+    except ValueError:
+        return False
+    if p.username or p.password or not p.hostname:
+        return False
+    return p.scheme == "https" or (p.scheme == "http" and p.hostname in ("localhost", "127.0.0.1", "::1"))
 
 
 def save(body: dict) -> dict:
@@ -136,8 +210,8 @@ def save(body: dict) -> dict:
             s["api"]["keys"][preset] = str(a["key"]).strip()
         if a.get("clearKey"):
             s["api"]["keys"].pop(preset, None)
-    edit.DATA_DIR.mkdir(parents=True, exist_ok=True)
-    f = _file()
-    f.write_text(json.dumps(s, ensure_ascii=False, indent=1), encoding="utf-8")
-    os.chmod(f, 0o600)
+    try:
+        _write(s)
+    except OSError:
+        raise SettingsError(500, "키를 안전하게 저장하지 못했어요")
     return public()

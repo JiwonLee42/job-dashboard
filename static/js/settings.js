@@ -101,12 +101,16 @@ const Settings = (() => {
       h("div", { class: "pf-main" },
         h("header", { class: "pf-head" }, title, h("button", { type: "button", class: "pf-close", "aria-label": "닫기", onclick: () => d.close() }, "✕")),
         body, foot));
+    let saving = false;
     async function save() {
+      if (saving) return;
+      saving = true;
       try {
         await api("/api/settings/save", { provider, autoDeep: auto.checked, api: { preset: presetId, base_url: base.value, model: model.value, key: key.value } });
         toast("설정을 저장했어요"); d.close();
         Intake.refresh();
       } catch (e) { msg.textContent = e.message; }
+      saving = false;
     }
     d.addEventListener("close", () => d.remove());
     document.body.append(d); pickPreset(a.preset, true); paint(); show(page); d.showModal();
@@ -160,17 +164,65 @@ const Guide = (() => {
       h("div", { class: "gd-actions" },
         h("button", { type: "button", class: "btn btn-primary", onclick: close(() => Focus.openIntake()) }, "공고 넣기"),
         h("button", { type: "button", class: "btn", onclick: close(() => goTab("서류")) }, "서류 보기")),
-      h("button", { type: "button", class: "btn-link", onclick: close(() => Settings.open("talk")) }, "Claude Code나 Codex에 MCP 연결하기"));
+      h("div", { class: "gd-connect" },
+        h("div", null, h("b", null, "Claude Code·Codex에 연결하기"), h("p", null, "대화로 공고를 넣고 고칠 수 있어요")),
+        h("button", { type: "button", class: "btn btn-primary", onclick: close(() => Settings.open("talk")) }, "MCP 연결")));
     d.addEventListener("close", () => d.remove());
     document.body.append(d); d.showModal();
   }
-  document.addEventListener("DOMContentLoaded", () => { if (!localStorage.getItem(KEY)) setTimeout(open, 400); });
-  return { open };
+  /* 화면 위 안내: 어둡게 덮고 실제 자리만 밝혀 번호를 붙인다. 처음 켰을 때와 사이드바의 사용 가이드에서 연다 */
+  const TIPS = [
+    { at: "#intakeForm", side: "below", text: ["공고 링크를 ", "붙여 넣으면", " 마감일을 읽어요"] },
+    { at: "#deskSide", side: "left", text: ["고른 공고의 ", "자소서와 제출 완료", "는 여기서 해요"] },
+    { at: '.nav-item[data-jobtab="docs"]', side: "under-nav", text: ["제출한 파일은 ", "서류", "에 모여요"] },
+  ];
+
+  function tour() {
+    localStorage.setItem(KEY, "1");
+    if (document.querySelector(".dlg-tour")) return;
+    Job.setTab("now"); window.scrollTo(0, 0);
+    const layer = h("div", { class: "tr-layer" });
+    const ok = h("button", { type: "button", class: "tr-ok", onclick: () => d.close() }, "확인");
+    const d = h("dialog", { class: "dlg-tour", "aria-label": "사용 가이드" }, layer,
+      h("div", { class: "tr-foot" }, h("h2", null, "커리어보드, 이렇게 시작하세요"), h("div", { class: "tr-acts" },
+        h("button", { type: "button", class: "tr-connect", onclick: () => { d.close(); Settings.open("talk"); } }, "Claude Code·Codex 연결하기"), ok)));
+    const place = () => {
+      const W = innerWidth, H = innerHeight;
+      let n = 0;
+      const marks = TIPS.flatMap((tip) => {
+        const r = document.querySelector(tip.at)?.getBoundingClientRect();
+        if (!r || !r.width || r.right <= 0 || r.left >= W || r.top >= H - 60) return []; // 화면에 없는 자리는 건너뛴다
+        const num = ++n;
+        const hole = h("div", { class: "tr-hole", style: `left:${r.left - 6}px;top:${r.top - 6}px;width:${r.width + 12}px;height:${Math.min(r.height, H - r.top - 12) + 12}px` });
+        const pos = tip.side === "left" && r.left > 330 ? `right:${W - r.left + 24}px;top:${r.top + Math.min(r.height, H - r.top) / 2 - 30}px;text-align:right`
+          : tip.side === "under-nav" ? `left:${r.left}px;top:${r.bottom + 190}px;max-width:${Math.max(150, r.width)}px`
+          : `left:${r.left + 8}px;top:${Math.min(r.bottom, H - 90) + 22}px`;
+        return [hole, h("p", { class: "tr-tip", style: pos }, h("b", null, `${num}`), h("span", null, tip.text[0], h("em", null, tip.text[1]), tip.text[2]))];
+      });
+      const NS = "http://www.w3.org/2000/svg";
+      const svg = (tag, attrs, ...kids) => { const el = document.createElementNS(NS, tag); Object.entries(attrs).forEach(([k, v]) => el.setAttribute(k, v)); el.append(...kids); return el; };
+      const holes = marks.filter((m) => m.className === "tr-hole").map((m) => svg("rect", { x: m.style.left, y: m.style.top, width: m.style.width, height: m.style.height, rx: 18, fill: "black" }));
+      const col = document.querySelector("#intakeForm").getBoundingClientRect(), foot = d.querySelector(".tr-foot");
+      foot.style.left = `${col.left + col.width / 2}px`; foot.style.maxWidth = `${Math.max(280, col.width)}px`; // 오른쪽 카드와 겹치지 않게 가운데 열에 맞춘다
+      layer.replaceChildren(svg("svg", { class: "tr-shade", "aria-hidden": "true" },
+        svg("mask", { id: "trMask" }, svg("rect", { width: "100%", height: "100%", fill: "white" }), ...holes),
+        svg("rect", { width: "100%", height: "100%", fill: "rgb(6 20 32 / .86)", mask: "url(#trMask)" })), ...marks);
+    };
+    addEventListener("resize", place);
+    d.addEventListener("close", () => { removeEventListener("resize", place); d.remove(); });
+    document.body.append(d); d.showModal(); place(); ok.focus();
+  }
+
+  document.addEventListener("DOMContentLoaded", () => { if (!localStorage.getItem(KEY)) setTimeout(() => Docs.start(tour), 700); });
+  return { open, tour };
 })();
 
 /* 공고 직접 추가 · 확인 창. AI 없이 모드에서는 규칙으로 읽은 값을 채워 보여 주고, 사용자가 고쳐서 등록한다. */
 const Manual = (() => {
-  function open(pre = {}) {
+  /* 회사·직무·마감일은 꼭 채운다(마감이 없으면 상시채용에 체크). onDone 이 있으면 저장하지 않고 값만 돌려준다 */
+  const missing = (v) => [!v.company && "회사", !v.role && "직무", !v.deadline_date && !v.rolling && "마감일"].filter(Boolean);
+
+  function open(pre = {}, { onDone, id } = {}) {
     const f = (label, el) => h("label", { class: "mn-row" }, h("span", null, label), el);
     const company = h("input", { class: "st-input", type: "text", value: pre.company || "", placeholder: "회사명" });
     const role = h("input", { class: "st-input", type: "text", value: pre.role || "", placeholder: "직무" });
@@ -178,24 +230,30 @@ const Manual = (() => {
     const time = h("input", { class: "st-input", type: "time", value: pre.deadline_time || "" });
     const rolling = h("input", { type: "checkbox", checked: pre.rolling || null });
     const url = h("input", { class: "st-input", type: "url", value: pre.url || "", placeholder: "https://..." });
-    const next = h("input", { class: "st-input", type: "text", value: pre.next || "", placeholder: "다음 한 단계 (선택)" });
-    const found = pre.found ? h("p", { class: "st-note" }, [["회사", pre.found.company], ["직무", pre.found.role], ["마감일", pre.found.deadline_date]].filter(([, ok]) => !ok).map(([n]) => n).join(", ")
-      ? `읽지 못한 항목이 있어요: ${[["회사", pre.found.company], ["직무", pre.found.role], ["마감일", pre.found.deadline_date]].filter(([, ok]) => !ok).map(([n]) => n).join(", ")}. 직접 채워 주세요.`
-      : "읽은 값을 확인하고 등록해 주세요.") : null;
-    const msg = h("span", { class: "st-msg" });
-    const d = h("dialog", { class: "dlg dlg-settings" }, h("h2", null, "공고 등록"), found,
-      f("회사", company), f("직무", role), f("마감일", h("div", { class: "mn-dt" }, date, time)),
-      f("", h("label", { class: "st-check" }, rolling, h("span", null, "상시·수시채용 (마감일 없음)"))), f("링크", url), f("다음 단계", next),
+    const need = missing(pre);
+    const found = need.length && (pre.found || onDone || id) ? h("p", { class: "st-note" }, (onDone || id ? "" : "몇 가지만 더 알려 주세요: ") + need.join(", "))
+      : pre.found ? h("p", { class: "st-note" }, "읽은 값을 확인하고 등록해 주세요") : null;
+    const msg = h("span", { class: "st-msg", role: "alert" });
+    const d = h("dialog", { class: "dlg dlg-settings" }, h("h2", null, onDone || id ? "몇 가지만 더 알려 주세요" : "공고 등록"), found,
+      f("회사 *", company), f("직무 *", role), f("마감일 *", h("div", { class: "mn-dt" }, date, time)),
+      f("", h("label", { class: "st-check" }, rolling, h("span", null, "상시·수시채용 (마감일 없음)"))), f("링크", url),
       h("div", { class: "dlg-actions" }, msg, h("button", { type: "button", class: "btn", onclick: () => d.close() }, "취소"),
-        h("button", { type: "button", class: "btn btn-primary", onclick: async () => {
+        h("button", { type: "button", class: "btn btn-primary", onclick: async (ev) => {
+          const me = ev.currentTarget;
+          if (me.disabled) return;
+          const v = { company: company.value.trim(), role: role.value.trim(), deadline_date: date.value || null, deadline_time: time.value || null, rolling: rolling.checked, url: url.value.trim() || null };
+          const left = missing(v);
+          if (left.length) { msg.textContent = `${left.join(", ")} 채워 주세요`; return; }
+          if (onDone) { d.close(); return onDone(v); }
+          me.disabled = true;
           try {
-            await api("/api/posting/add", { company: company.value.trim(), role: role.value.trim(), deadline_date: date.value || null, deadline_time: time.value || null,
-              rolling: rolling.checked, url: url.value.trim() || null, next: next.value.trim(), summary: pre.summary || "" });
-            toast("공고를 등록했어요"); d.close(); App.reload("job");
-          } catch (e) { msg.textContent = e.message; }
-        } }, "등록")));
+            if (id) await api("/api/posting/update", { id, ...v });
+            else await api("/api/posting/add", { ...v, summary: pre.summary || "" });
+            toast(id ? "저장했어요" : "공고를 등록했어요"); d.close(); App.reload("job");
+          } catch (e) { msg.textContent = e.message; me.disabled = false; }
+        } }, onDone ? "분석 시작" : id ? "저장" : "등록")));
     d.addEventListener("close", () => d.remove());
-    document.body.append(d); d.showModal(); company.focus();
+    document.body.append(d); d.showModal(); (need.includes("회사") ? company : need.includes("직무") ? role : need.includes("마감일") ? date : company).focus();
   }
-  return { open };
+  return { open, missing };
 })();

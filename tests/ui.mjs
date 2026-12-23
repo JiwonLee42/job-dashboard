@@ -27,7 +27,7 @@ ws.onmessage = (m) => {
 const send = (method, params = {}) => new Promise((res) => { const i = ++id; waiting.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
 const js = async (code) => { const r = (await send('Runtime.evaluate', { expression: `(async()=>{${code}})()`, awaitPromise: true, returnByValue: true })).result; if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description?.split('\n')[0] || r.exceptionDetails.text); return r.result.value; };
 const size = (w, h) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
-const open = async (tab = 'now') => { await send('Page.navigate', { url: 'about:blank' }); await send('Page.navigate', { url: `${APP}/#/job` }); await sleep(1500); await js(`document.querySelectorAll('dialog[open]').forEach(d=>d.close()); Job.setTab('${tab}'); window.scrollTo(0,0);`); await sleep(700); };
+const open = async (tab = 'now') => { await send('Page.navigate', { url: 'about:blank' }); await send('Page.navigate', { url: `${APP}/#/job` }); await sleep(1500); await js(`document.querySelectorAll('dialog[open]').forEach(d=>d.close()); Job.setTab('${tab}'); if('${tab}'==='posts') document.querySelector('[data-view=table]').click(); window.scrollTo(0,0);`); await sleep(700); };
 
 await send('Page.enable'); await send('Runtime.enable'); await size(1360, 850);
 let failed = 0, total = 0;
@@ -103,12 +103,12 @@ await test('공고 상세가 열리고 Esc 로 닫힌다', async () => {
 
 await test('제출 완료로 바꾸면 화면에 반영된다', async () => {
   await open('posts');
-  const before = await js(`return Number(document.querySelectorAll('.ft b')[1].textContent)`);
+  const before = await js(`return Number([...document.querySelectorAll('.ft')].find(b=>b.querySelector('span').textContent==='제출').querySelector('b').textContent)`);
   await open('now');
   await js(`[...document.querySelectorAll('button')].find(b=>b.offsetParent && b.textContent.trim()==='제출 완료').click(); await new Promise(r=>setTimeout(r,900));`);
   await js(confirm);
   await open('posts');
-  const after = await js(`return Number(document.querySelectorAll('.ft b')[1].textContent)`);
+  const after = await js(`return Number([...document.querySelectorAll('.ft')].find(b=>b.querySelector('span').textContent==='제출').querySelector('b').textContent)`);
   ok(after === before + 1, `제출 칸 ${before} -> ${after}`);
 });
 
@@ -170,6 +170,83 @@ await test('문서 링크는 새 창 대신 앱 안에서 열린다', async () =
   ok(await js(`const a=document.querySelector('a[href^="/doc?"]'); if(!a) return false; a.click(); await new Promise(r=>setTimeout(r,900)); const d=document.querySelector('.dlg-doc'); return !!d && d.querySelector('.md').textContent.length>20`), '문서 창이 안 열림');
   if (process.env.SHOT) writeFileSync(process.env.SHOT, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
   ok(await tabs() === before, '새 창이 열림');
+});
+
+await test('서류의 공고용 목록은 넓은 창에서 두 단이다', async () => {
+  await size(1360, 850); await open('docs'); await sleep(900);
+  const r = await js(`const g=document.querySelector('.dc-two'); if(!g) return null; g.scrollIntoView(); return [getComputedStyle(g).gridTemplateColumns.split(' ').length, /[0-9]+개/.test(g.textContent)]`);
+  ok(r && r[0] === 2 && !r[1], `열 수와 개수 표시 ${r}`);
+  if (process.env.SHOT) writeFileSync(process.env.SHOT, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+});
+
+await test('처음 켜면 화면 위에 안내가 뜨고 확인하면 다시 안 뜬다', async () => {
+  for (const [w, h] of [[980, 640], [1360, 850]]) {
+    await size(w, h); await open();
+    await js(`Guide.tour(); await new Promise(r=>setTimeout(r,400));`);
+    const r = await js(`const tips=[...document.querySelectorAll('.tr-tip')].map(e=>e.getBoundingClientRect()), f=document.querySelector('.tr-foot').getBoundingClientRect();
+      const hit=(a,b)=>a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom;
+      return [tips.length, tips.every(t=>t.left>=0&&t.right<=innerWidth&&t.top>=0&&t.bottom<=innerHeight), tips.some((t,i)=>hit(t,f)||tips.slice(i+1).some(u=>hit(t,u)))]`);
+    ok(r[0] === 3 && r[1] && !r[2], `${w}px 설명 ${r[0]}개, 화면 안 ${r[1]}, 겹침 ${r[2]}`);
+    if (process.env.SHOT) writeFileSync(process.env.SHOT.replace('.png', `_${w}.png`), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+    await js(`document.querySelector('.tr-ok').click(); await new Promise(r=>setTimeout(r,200));`);
+    ok(await js(`return !document.querySelector('.dlg-tour') && localStorage.getItem('guideSeen')==='1'`), '닫히지 않음');
+  }
+});
+
+await test('공고는 칸반이 기본 보기다', async () => {
+  await js(`localStorage.removeItem('boardView')`);
+  await send('Page.navigate', { url: 'about:blank' }); await send('Page.navigate', { url: `${APP}/#/job` }); await sleep(1500);
+  await js(`document.querySelectorAll('dialog[open]').forEach(d=>d.close()); Job.setTab('posts'); await new Promise(r=>setTimeout(r,500));`);
+  ok(await js(`return !document.querySelector('#board').hidden && document.querySelector('#rows').hidden && document.querySelector('#board').textContent.length>20`), '칸반이 아님');
+  if (process.env.SHOT) writeFileSync(process.env.SHOT.replace('.png', '_board.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+});
+
+await test('결과를 물어보고 누르면 기록된다, 칸반은 옆으로 안 잘린다', async () => {
+  await size(980, 640); await open('now');
+  ok(await js(`return !document.querySelector('#ask').hidden && document.querySelectorAll('.ask-row').length>0`), '묻는 칸이 없음');
+  if (process.env.SHOT) writeFileSync(process.env.SHOT.replace('.png', '_ask.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+  const who = await js(`return document.querySelector('.ask-row b').textContent`);
+  await js(`document.querySelectorAll('.ask-row')[0].querySelectorAll('.ask-acts button')[1].click(); await new Promise(r=>setTimeout(r,1200));`);
+  await js(`document.querySelectorAll('dialog[open]').forEach(d=>d.close())`);
+  ok(await js(`return (document.querySelector('.ask-row b')||{}).textContent !== ${JSON.stringify(who)}`), `${who} 가 그대로 남음`);
+  await open('posts'); await js(`document.querySelector('[data-view=board]').click(); await new Promise(r=>setTimeout(r,300));`);
+  ok(await js(`const b=document.querySelector('#board'); return b.scrollWidth<=b.clientWidth+1 && b.querySelectorAll('.bcard .btn-sm').length>0`), '칸반이 잘리거나 처리 버튼 없음');
+  if (process.env.SHOT) writeFileSync(process.env.SHOT.replace('.png', '_board.png'), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+});
+
+await test('칸반은 칸마다 5개까지만 먼저 보이고 좌우 여백이 같다', async () => {
+  await size(1360, 850); await open('posts'); await js(`document.querySelector('[data-view=board]').click(); await new Promise(r=>setTimeout(r,300));`);
+  const r = await js(`const b=document.querySelector('#board'), c=[...b.querySelectorAll('.bcol')], B=b.getBoundingClientRect();
+    const l=c[0].getBoundingClientRect().left-B.left, rt=B.right-Math.max(...c.map(e=>e.getBoundingClientRect().right));
+    return [Math.max(...c.map(e=>e.querySelectorAll('.bcard').length)), l, rt]`);
+  ok(r[0] <= 5 && Math.abs(r[1] - r[2]) <= 2 && r[1] >= 12, `최대 ${r[0]}개, 왼쪽 ${r[1]} 오른쪽 ${r[2]}`);
+  await js(`document.querySelector('[data-view=board]').click()`);
+});
+
+await test('회사·직무·마감일을 안 채우면 등록되지 않는다', async () => {
+  await size(1360, 850); await open('now');
+  await js(`Manual.open({ company: '필수값테스트', role: '백엔드' }); await new Promise(r=>setTimeout(r,200)); [...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent==='등록').click(); await new Promise(r=>setTimeout(r,500));`);
+  ok(await js(`return !!document.querySelector('dialog[open] [role=alert]').textContent.includes('마감일')`), '마감일 없이 지나감');
+  await js(`document.querySelector('dialog[open] input[type=checkbox]').click(); [...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent==='등록').click(); await new Promise(r=>setTimeout(r,1200));`);
+  ok(await js(`return !document.querySelector('dialog[open]') && Job.postings().some(p=>p.company==='필수값테스트')`), '상시채용으로 등록 안 됨');
+  const msg = await js(`const p=Job.postings().find(p=>p.company==='필수값테스트'); return (await api('/api/posting/update', { id: p.id, deadline_date: '2027-03-02', rolling: false })).message`);
+  ok(/수정했어요/.test(msg), msg);
+});
+
+await test('원본이 없으면 올리기부터 하고, 올린 파일은 버전으로 남는다', async () => {
+  await size(1360, 850); await open('docs');
+  const before = await js(`return (await (await fetch('/api/versions')).json()).bases.map(b=>b.path)`);
+  ok(before.length > 0, '데모에 원본이 없음');
+  const up = (name, text) => js(`return (await api('/api/docs/upload', { kind: 'resume', name: '${name}', data: btoa('${text}') })).path`);
+  const first = await up('resume.txt', 'version one'), second = await up('resume.txt', 'version two');
+  const hist = await js(`return (await (await fetch('/api/versions/history?doc=' + encodeURIComponent(${JSON.stringify(second)}))).json()).items.length`);
+  ok(first === second && hist >= 2, `버전 ${hist}개`);
+  ok((await js(`return (await api('/api/docs/save', { path: ${JSON.stringify(second)}, text: 'edited in app' })).message`)) === '저장했어요', '앱에서 고치기 실패');
+  ok(await js(`return (await (await fetch('/api/docs/file?p=' + encodeURIComponent(${JSON.stringify(second)}))).text()) === 'edited in app'`), '고친 내용이 아님');
+  const bad = await js(`try { await api('/api/docs/upload', { kind: 'resume', name: 'x.exe', data: 'aGk=' }); return 'ok' } catch (e) { return e.message }`);
+  ok(bad !== 'ok', '아무 파일이나 올라감');
+  await open('docs'); await js(`await new Promise(r=>setTimeout(r,600))`);
+  ok(await js(`return [...document.querySelectorAll('.dc-base input[type=file]')].length > 0`), '새 파일 올리기 버튼 없음');
 });
 
 console.log(`\n${total}개 중 ${total - failed}개 통과`);

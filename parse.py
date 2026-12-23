@@ -4,6 +4,7 @@
 """
 import os
 import re
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -137,16 +138,21 @@ def find_docs(doc_rel):
 def parse_deadline(cell: str, year: int, today_month: int):
     """'09-20 23:59' / '09-20(시간 확인 필요)' → dict. 못 읽으면 None."""
     text = clean(cell)
-    m = re.search(r"(\d{1,2})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?", text)
+    m = re.search(r"(?<!\d)(?:(\d{4})-)?(\d{1,2})-(\d{1,2})(?!\d)(?:\s+(\d{1,2}):(\d{2}))?", text)
     if not m:
         return None
-    month, day = int(m.group(1)), int(m.group(2))
-    y = year + 1 if month < today_month - 6 else year
+    month, day = int(m.group(2)), int(m.group(3))
+    y = int(m.group(1)) if m.group(1) else (year + 1 if month < today_month - 6 else year)
+    hh, mm = m.group(4), m.group(5)
+    try:
+        datetime(y, month, day, int(hh or 0), int(mm or 0))
+    except ValueError:
+        return None
     return {
         "kind": "fixed",
         "date": f"{y:04d}-{month:02d}-{day:02d}",
-        "time": f"{int(m.group(3)):02d}:{m.group(4)}" if m.group(3) else None,
-        "unconfirmed": "확인" in text or not m.group(3),
+        "time": f"{int(hh):02d}:{mm}" if hh else None,
+        "unconfirmed": "확인" in text or not hh,
     }
 
 
@@ -184,10 +190,10 @@ def submit_state(text: str) -> str:
 
     문구는 scripts/deadline_alert.py 의 RESOLVED_MARKERS(제출 완료·서류탈락·보류·마감)와 맞춰 두었다.
     """
-    if "합격" in text:
-        return "passed"
-    if "탈락" in text:
+    if "탈락" in text or "불합격" in text:
         return "rejected"
+    if re.search(r"합격(?!자?\s*(발표|여부))", text):
+        return "passed"
     if "제출 완료" in text:
         return "submitted"
     if "미지원" in text:
@@ -326,7 +332,7 @@ def outcome(p) -> dict:
     """공고 한 건의 결과: applied(제출함) · doc(passed|rejected|waiting) · final(최종합격)."""
     logs = p.get("_log", [])
     texts = [p.get("submit", ""), p.get("next", "")] + [e["event"] + " " + e["next"] for e in logs]
-    blob = " ".join(texts).replace("서류 합격", "서류합격")
+    blob = re.sub(r"합격자?\s*(발표|여부)", "발표", " ".join(texts).replace("서류 합격", "서류합격"))
     final = "최종합격" in blob
     passed = (final or "서류합격" in blob or p.get("submitState") == "passed"
               or bool(re.search(r"서류[^,()]*통과", blob)))
@@ -355,7 +361,7 @@ def rate_row(label: str, outs) -> dict:
 
 def result_stats(items) -> dict:
     """제출 → 서류 결과 → 최종합격 통과율. 결과가 나온 건만 분모로 쓴다(대기 중은 따로 센다)."""
-    outs = [outcome(p) for p in items]
+    outs = [outcome(p) for p in items if p.get("submitState") not in ("dropped", "skipped")]
     tailor = [rate_row(t, [o for o in outs if o["tailor"] == t]) for t in ("범용", "부분", "완전")]
     tailor.append(rate_row("기록 없음", [o for o in outs if o["tailor"] is None]))
     fit, prev = [], 1000
@@ -507,6 +513,8 @@ def build() -> dict:
     for p in posts.items:
         item = {k: v for k, v in p.items() if not k.startswith("_")}
         item["id"] = item.pop("key")
+        if not re.match(r"(?i)https?://", str(item.get("url") or "")):
+            item["url"] = None
         item.setdefault("loggedOn", None)
         item["log"] = p.get("_log", [])
         item["docs"] = {**find_docs(item.get("doc")), **item.get("docs", {})}

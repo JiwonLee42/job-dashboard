@@ -42,8 +42,8 @@ def _key() -> str:
         return k
     if _preset().get("nokey"):
         return "none"  # Ollama 같은 내 컴퓨터 서버는 키가 필요 없다
-    env = HERE / ".env"
-    if env.is_file():
+    env = HERE / ".env"  # DeepSeek 키는 DeepSeek 주소로만 보낸다
+    if base_url() == settings.PRESETS["deepseek"]["base_url"] and env.is_file():
         for line in env.read_text(encoding="utf-8").splitlines():
             m = re.match(r"\s*DEEPSEEK_API_KEY\s*=\s*(.+?)\s*$", line)
             if m:

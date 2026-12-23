@@ -179,6 +179,7 @@ const App = (() => {
   function setNav(open) { document.body.classList.toggle("nav-open", open); $("#menuBtn").setAttribute("aria-expanded", String(open)); }
   $("#menuBtn").addEventListener("click", () => setNav(!document.body.classList.contains("nav-open")));
   $("#scrim").addEventListener("click", () => setNav(false));
+  $(".sidebar").addEventListener("click", (e) => { if (e.target.closest("button, a")) setNav(false); });
   document.addEventListener("keydown", (e) => {
     if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); input.focus(); input.select(); }
     if (e.key === "Escape") { setNav(false); closePops(); }

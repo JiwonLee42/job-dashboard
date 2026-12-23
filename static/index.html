@@ -43,7 +43,7 @@
   <div class="shell">
     <aside class="sidebar" id="sidebar" aria-label="메뉴">
       <div class="brand">
-        <img class="brand-logo" src="/assets/logo.svg" alt="" width="56" height="56">
+        <img class="brand-logo" src="/assets/app-icon.png" alt="" width="28" height="28">
         <span class="brand-name">커리어보드</span>
       </div>
       <nav class="nav" aria-label="메인 메뉴">
@@ -53,7 +53,7 @@
         <a class="nav-item" href="#/job/report" data-route="job" data-jobtab="report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19.500V12M12 19.500V5M19 19.500V9"/></svg><span>리포트</span></a>
       </nav>
       <div class="nav-foot">
-        <button class="nav-item" type="button" onclick="Guide.open()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M9.700 9.500a2.400 2.400 0 1 1 3.300 2.200c-.700.300-1 .900-1 1.600M12 16.500h.01"/></svg><span>사용 가이드</span></button>
+        <button class="nav-item" type="button" onclick="Guide.tour()"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.500"/><path d="M9.700 9.500a2.400 2.400 0 1 1 3.300 2.200c-.700.300-1 .900-1 1.600M12 16.500h.01"/></svg><span>사용 가이드</span></button>
         <button class="nav-item" type="button" onclick="Settings.open()"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M18 7h2M4 17h2M11 17h9"/><circle cx="15.500" cy="7" r="2.500"/><circle cx="8.500" cy="17" r="2.500"/></svg><span>설정</span></button>
         <button class="nav-item" type="button" id="navTheme"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500Z"/></svg><span>어둡게</span></button>
       </div>
@@ -139,9 +139,12 @@
                 <p class="cp-sub" id="intakeSub"></p>
                 <div class="intake-run" id="intakeRun" hidden>
                   <p class="intake-state" id="intakeState" role="status" aria-live="polite"></p>
-                  <ol class="intake-log" id="intakeLog"></ol>
                   <div class="intake-result" id="intakeResult" hidden></div>
                 </div>
+              </section>
+              <section class="card ask" id="ask" aria-labelledby="askTitle" hidden>
+                <h2 id="askTitle">결과가 나왔나요?</h2>
+                <div id="askList"></div>
               </section>
               <section class="card dk-list" aria-label="지원 현황">
             <section class="dk-pane" data-seg="schedule" id="schedule" aria-labelledby="scheduleTitle">
@@ -208,9 +211,8 @@
           <section class="card" data-tab="report" aria-labelledby="passTitle">
             <div class="card-h"><div><h2 id="passTitle">서류 통과율</h2><p class="card-sub" id="passSub"></p></div></div>
             <div class="card-b">
-              <div class="grid grid-1-1 pass-grid">
+              <div class="pass-grid">
                 <div><p class="today-group">Fit 점수별</p><ul class="progress-list" id="passFit"></ul></div>
-                <div><p class="today-group">맞춤 정도별</p><ul class="progress-list" id="passTailor"></ul></div>
               </div>
             </div>
           </section>
@@ -219,8 +221,8 @@
             <div class="card-h">
               <h2 id="ledgerTitle">공고 <span class="count" id="total"></span></h2>
               <div class="sgb-group" id="ledgerView" role="group" aria-label="보기">
-                <button type="button" class="sgb" data-view="table" aria-pressed="true">표</button>
-                <button type="button" class="sgb" data-view="board" aria-pressed="false">칸반</button>
+                <button type="button" class="sgb" data-view="board" aria-pressed="true">칸반</button>
+                <button type="button" class="sgb" data-view="table" aria-pressed="false">표</button>
                 <button type="button" class="sgb" data-view="timeline" aria-pressed="false">타임라인</button>
               </div>
             </div>

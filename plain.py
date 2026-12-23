@@ -21,10 +21,13 @@ class PlainError(Exception):
 
 
 def fetch(url: str) -> str:
+    _check_public(url)
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 job-dashboard"})
     try:
-        with urllib.request.urlopen(req, timeout=20) as r:
+        with urllib.request.build_opener(_Redirect).open(req, timeout=20) as r:
             return r.read(2_000_000).decode(r.headers.get_content_charset() or "utf-8", errors="replace")
+    except PlainError:
+        raise
     except Exception:
         raise PlainError(502, "링크를 열지 못했어요. 공고 본문을 붙여 넣거나 직접 입력해 주세요")
 
@@ -62,7 +65,7 @@ def _check_public(url: str):
         raise PlainError(502, "주소를 찾지 못했어요")
     for info in infos:
         ip = ipaddress.ip_address(info[4][0])
-        if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
+        if not ip.is_global or ip.is_multicast:
             raise PlainError(400, "내부 주소는 열지 않아요")
 
 

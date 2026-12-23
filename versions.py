@@ -1,8 +1,9 @@
-"""서류 버전: 제출할 때 낸 파일을 남기고(스냅샷), 어떤 버전을 어디에 냈는지 모아 보고, 두 md 를 비교한다.
+"""서류 버전: 제출할 때 제출한 파일을 남기고(스냅샷), 어떤 버전을 어디에 냈는지 모아 보고, 두 md 를 비교한다.
 
 - 스냅샷 규칙은 scripts/snapshot_submission.py 와 같다: 공고폴더/제출본/YYYY-MM-DD/ 에 복사 + 제출정보.md
 - 버전 = 파일 내용의 sha256 앞 7자리. 제출·결과 기록 표의 이력서·포트폴리오 칸에 `파일명#해시` 로 남는다
 """
+import base64
 import difflib
 import hashlib
 import os
@@ -104,13 +105,59 @@ def _tailored(folder: Path):
     return out
 
 
-def _bases():
+UPLOAD_EXT = (".pdf", ".docx", ".hwp", ".md", ".txt")
+UPLOAD_MAX = 20 * 1024 * 1024
+
+
+def _base_paths():
+    """기본본 파일. 이력서·포트폴리오는 올린 형식(PDF·워드 등)이 있으면 가장 최근에 바꾼 것을 쓴다."""
     out = []
     for rel in BASES:
         p = _root() / rel
-        if p.is_file():
-            out.append(_info(p))
+        found = [p.with_suffix(e) for e in UPLOAD_EXT] if kind_of(p.name) in ("resume", "portfolio") else [p]
+        found = [x for x in found if x.is_file()]
+        if found:
+            out.append(max(found, key=lambda x: x.stat().st_mtime))
     return out
+
+
+def _bases():
+    return [_info(p) for p in _base_paths()]
+
+
+def save_text(doc_rel: str, text: str) -> dict:
+    """원본 md·txt 를 앱에서 고친다. 고치기 전 내용은 버전으로 남는다."""
+    p = next((b for b in _base_paths() if nfc(_rel(b)) == nfc(doc_rel)), None)
+    if p is None or p.suffix.lower() not in (".md", ".txt"):
+        raise VersionError(400, "PDF나 워드는 여기서 고칠 수 없어요. 고친 파일을 다시 올려 주세요")
+    if not text.strip():
+        raise VersionError(400, "내용이 비어 있어요")
+    save_version(_rel(p), "고치기 전")
+    p.write_text(text, encoding="utf-8")
+    save_version(_rel(p), "앱에서 고침")
+    return {"message": "저장했어요"}
+
+
+def upload(kind: str, filename: str, data: str) -> dict:
+    """처음 올리거나 새 파일로 바꾼다. 같은 형식이 이미 있으면 버전으로 남긴 뒤 덮는다."""
+    base = next((b for b in BASES if kind in ("resume", "portfolio") and kind_of(Path(b).name) == kind), None)
+    ext = Path(filename).suffix.lower()
+    if base is None or ext not in UPLOAD_EXT:
+        raise VersionError(400, "이력서나 포트폴리오를 PDF, 워드, 한글, 마크다운, 텍스트 파일로 올려 주세요")
+    try:
+        raw = base64.b64decode(data, validate=True)
+    except ValueError:
+        raise VersionError(400, "파일을 읽지 못했어요")
+    if not raw or len(raw) > UPLOAD_MAX:
+        raise VersionError(400, "20MB 이하의 파일을 올려 주세요")
+    p = (_root() / base).with_suffix(ext)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    had = next((x for x in _base_paths() if kind_of(x.name) == kind), None)
+    if had:
+        save_version(_rel(had), "새 파일 올리기 전")
+    p.write_bytes(raw)
+    save_version(_rel(p), "올린 파일")
+    return {"message": f"{KIND_LABEL[kind]}를 올렸어요", "path": _rel(p)}
 
 
 def candidates(doc_rel: str) -> dict:
@@ -132,7 +179,7 @@ def viewables(doc_rel: str) -> dict:
 def viewable(rel: str) -> Path:
     """옆 미리보기가 열 수 있는 파일인지 확인한다: 기본본이거나 공고 폴더의 이력서·포트폴리오만."""
     p = _inside(rel)
-    if nfc(rel) in [nfc(b) for b in BASES]:
+    if nfc(rel) in [nfc(_rel(b)) for b in _base_paths()]:
         return p
     if _apps().resolve() in p.parents and p.suffix.lower() in DOC_EXT and kind_of(p.name) in ("resume", "portfolio"):
         return p
@@ -160,7 +207,7 @@ def snapshot(doc_rel: str, files: dict, tailor: str, day: str = "") -> dict:
         raise VersionError(400, "날짜 형식이 올바르지 않습니다")
     picked = {k: [_inside(r) for r in (files.get(k) or [])] for k in KINDS}
     if not any(picked.values()):
-        raise VersionError(400, "낸 파일을 하나 이상 골라 주세요")
+        raise VersionError(400, "제출한 파일을 하나 이상 골라 주세요")
     folder = _posting_folder(doc_rel)
     dest = folder / "제출본" / day
     dest.mkdir(parents=True, exist_ok=True)
@@ -361,5 +408,6 @@ def restore(doc_rel: str, file: str) -> dict:
     items = _hist_index(p)
     if not items or items[0]["hash"] != short_hash(p):
         save_version(doc_rel, "되돌리기 전 자동 저장")
-    shutil.copy2(src, p)
+    p = p.with_suffix(src.suffix)  # 형식이 다른 옛 버전은 그 형식의 파일로 살린다
+    p.write_bytes(src.read_bytes())  # 수정 시각이 새로 찍혀 지금 쓰는 파일이 된다
     return {"message": f"되돌렸어요 · #{short_hash(p)} (직전 상태는 기록에 남겨 두었어요)"}

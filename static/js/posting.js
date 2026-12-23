@@ -6,6 +6,8 @@ const Detail = (() => {
 
   const fitOf = (p, d) => (d && d.fit && d.fit.score) || (() => { const m = /Fit\s*(?:약\s*)?(\d{2,3})/.exec(`${p.analysis || ""} ${p.next || ""} ${p.note || ""}`); return m ? Number(m[1]) : null; })();
   const fileName = (rel) => rel.split("/").pop().replace(/\.md$/, "");
+  /* 기록에 남는 "마스터_이력서.md#0cd7cf7" 은 해시와 확장자를 떼고 이름만 보여 준다 */
+  const plain = (v) => String(v || "").split(",").map((s) => fileName(s.trim().replace(/#[0-9a-f]{6,}$/i, "")).replace(/\.(pdf|docx|hwp)$/i, "").replace(/_/g, " ")).filter(Boolean).join(", ");
 
   function section(title, count, ...body) {
     const kids = body.flat().filter(Boolean);
@@ -30,6 +32,15 @@ const Detail = (() => {
     return [...fromPlan, ...fromBoard];
   }
 
+  /* "Fit 점수란?" 작은 설명. 배점은 직무분석 채점 기준과 같다 */
+  function fitHelp() {
+    const pop = h("div", { id: "fitHelp", class: "fit-pop", popover: "auto" }, h("b", null, "Fit 점수란?"),
+      h("p", null, "이 공고와 내 경험이 얼마나 맞물리는지를 100점 만점으로 계산한 값이에요."),
+      h("ul", null, h("li", null, "필수 자격 45점"), h("li", null, "직무 역량 35점"), h("li", null, "문화·성향 20점")),
+      h("p", null, "AI가 매긴 참고용 점수라 합격 가능성과는 다를 수 있어요."));
+    return [h("button", { type: "button", class: "fit-q", popovertarget: "fitHelp", "aria-label": "Fit 점수란?" }, "?"), pop];
+  }
+
   function head(p, d) {
     const fit = fitOf(p, d);
     const links = [
@@ -46,15 +57,14 @@ const Detail = (() => {
       h("div", { class: "pd-meta" },
         h("span", { class: "pd-pill" }, Job.stageLabel(p._stage)),
         h("span", null, deadlineText(p)),
-        fit ? h("span", { class: "pd-fit" }, `Fit ${fit}`) : null),
+        fit ? h("span", { class: "pd-fit" }, `Fit ${fit}`, ...fitHelp()) : null),
       links.length ? h("div", { class: "pd-links" }, ...links) : null,
       h("button", { type: "button", class: "pd-close", "aria-label": "닫기", onclick: close }, "✕"));
   }
 
   function progress(p) {
     const rows = [["분석", p.analysis], ["자소서", p.essay], ["포트폴리오", p.portfolio], ["제출", p.submit]];
-    return h("dl", { class: "pd-prog" }, ...rows.flatMap(([k, v]) => [h("dt", null, k), h("dd", null, v || "—")]),
-      p.next ? [h("dt", { class: "pd-next-k" }, "다음 한 단계"), h("dd", { class: "pd-next" }, p.next)] : []);
+    return h("dl", { class: "pd-prog" }, ...rows.flatMap(([k, v]) => [h("dt", null, k), h("dd", null, v || "—")]));
   }
 
   function originalPreview() { return null; }
@@ -84,7 +94,7 @@ const Detail = (() => {
       }
       bar.querySelector(".pd-view-host").textContent = r.host;
       if (r.embeddable) {
-        area.replaceChildren(h("iframe", { class: "pd-view-frame", src: r.url, title: `${p.company} 공고 원문`, referrerpolicy: "no-referrer" }));
+        area.replaceChildren(h("iframe", { class: "pd-view-frame", src: r.url, sandbox: "allow-scripts allow-same-origin allow-forms allow-popups", title: `${p.company} 공고 원문`, referrerpolicy: "no-referrer" }));
       } else {
         area.replaceChildren(
           h("p", { class: "pd-view-note" }, "이 사이트는 다른 화면에 넣을 수 없게 막아 두었어요. 본문만 가져와서 보여 드려요."),
@@ -157,6 +167,45 @@ const Detail = (() => {
   }
 
   const trim = (s) => String(s || "").replace(/[.。]\s*$/, "");
+  /* "회사: …" 꼴은 이름과 값 두 칸으로, 나머지는 아래에 한 줄씩 */
+  function facts(lines) {
+    const pairs = [], rest = [];
+    for (const t of lines) { const m = /^([^:：]{1,12})[:：]\s*(.+)$/.exec(trim(t)); m ? pairs.push([m[1], m[2]]) : rest.push(trim(t)); }
+    return [pairs.length ? h("dl", { class: "pd-facts" }, ...pairs.flatMap(([k, v]) => [h("dt", null, k), h("dd", null, v)])) : null,
+      rest.length ? h("ul", { class: "pd-list" }, ...rest.map((t) => h("li", null, t))) : null];
+  }
+
+  /* "확인 필요", "작성하지 않는다" 같은 메모는 문항이 아니다 */
+  const realQs = (d) => d.questions.filter((q) => { const s = String(q.question || q.title || "").trim(); return s && !/작성하지 않|확인 필요|확인해야|로그인/.test(s); });
+
+  function questions(p, d) {
+    const box = h("div", { class: "pd-qbox" }), key = `q:${d.folder}`;
+    const list = (qs) => h("ol", { class: "pd-qs" }, ...qs.map((q) => h("li", null,
+      h("p", null, q.question || q.title), h("small", null, [q.count && `${q.count}자 작성`, q.limit && `${q.limit}자 제한`].filter(Boolean).join(" / ") || "글자 수 미기록"),
+      h("button", { type: "button", class: "btn-sm pd-assemble", onclick: () => Essay.open(p, d, q) }, "자소서 쓰기"))));
+    const doc = d.questionsDoc ? (() => { const l = Job.docLink(d.questionsDoc); return h("a", { class: "pd-more", href: l.href, target: l.external ? "_blank" : null }, "문항 문서 열기"); })() : null;
+
+    function paste(prev = []) {
+      const ta = h("textarea", { class: "pd-paste", rows: 4, "aria-label": "자소서 문항 붙여넣기", placeholder: "문항을 한 줄에 하나씩 붙여 넣어 주세요" });
+      ta.value = prev.join("\n");
+      const save = h("button", { type: "button", class: "btn-sm", onclick: async () => {
+        const qs = ta.value.split("\n").map((s) => s.replace(/^\s*\d+[.)]\s*/, "").trim()).filter(Boolean);
+        if (!qs.length) { ta.focus(); return; }
+        try { await api("/api/essay/save", { key, questions: qs }); show(qs); } catch (e) { toast(e.message, { error: true }); }
+      } }, "문항 넣기");
+      box.replaceChildren(h("p", { class: "pd-note" }, "로그인해야 볼 수 있는 문항이에요. 지원 화면에서 복사해 붙여 넣어 주세요"), ta, save, doc || "");
+    }
+    function show(pasted) {
+      box.replaceChildren(list(pasted.map((s, i) => ({ title: `문항 ${i + 1}`, question: s }))),
+        h("button", { type: "button", class: "more", onclick: () => paste(pasted) }, "문항 고치기"), doc || "");
+    }
+
+    const real = realQs(d);
+    if (real.length) box.replaceChildren(list(real), doc || "");
+    else { paste(); api("/api/essay/get", { key }).then((r) => { if (r.questions && r.questions.length) show(r.questions); }).catch(() => {}); }
+    return box;
+  }
+
   function body(p, d, err) {
     const events = Job.process().filter((e) => e.id === p.id);
     const log = p.log || [];
@@ -166,16 +215,13 @@ const Detail = (() => {
       section("진행 상황", null, progress(p)),
       events.length ? section("전형 일정", events.length, h("ul", { class: "pd-list" }, ...events.map((e) => h("li", null, h("b", null, e.raw), ` ${e.kind}`, e.note ? h("small", null, e.note) : null)))) : null,
       err ? h("p", { class: "pd-empty" }, err) : !d ? h("p", { class: "pd-empty" }, "공고 폴더 문서를 읽는 중…") : [
-        section("공고 정보", null, d.info.length ? h("ul", { class: "pd-list" }, ...d.info.map((t) => h("li", null, trim(t)))) : null),
+        section("공고 정보", null, d.info.length ? facts(d.info) : null),
         d.fit.rows.length ? section("Fit 진단", null, d.fit.verdict ? h("p", { class: "pd-verdict" }, d.fit.verdict) : null,
           h("ul", { class: "pd-fitrows" }, ...d.fit.rows.map((r) => h("li", null, h("span", null, r.area), h("b", null, r.score), r.why ? h("small", null, r.why) : null)))) : null,
         section("AI 추천 프로젝트", d.experiences.length || null, d.experiences.length ? h("ul", { class: "pd-exp" }, ...d.experiences.map((x) => h("li", null, h("b", null, x.name),
           ...[["추천 이유", x.why], ["근거", x.basis]].filter(([, v]) => v).map(([k, v]) => h("span", null, h("em", null, k), trim(v))),
           x.why || x.basis ? null : h("span", null, "근거가 아직 없어요. AI 분석을 다시 실행해 주세요")))) : null),
-        section("자소서 문항", d.questions.length || null, d.questions.length ? h("ol", { class: "pd-qs" }, ...d.questions.map((q) => h("li", null,
-          h("p", null, q.question || q.title), h("small", null, [q.count && `${q.count}자 작성`, q.limit && `${q.limit}자 제한`].filter(Boolean).join(" / ") || "글자 수 미기록"),
-          h("button", { type: "button", class: "btn-sm pd-assemble", onclick: () => Essay.open(p, d, q) }, "자소서 쓰기")))) : null,
-          d.questionsDoc ? (() => { const l = Job.docLink(d.questionsDoc); return h("a", { class: "pd-more", href: l.href, target: l.external ? "_blank" : null }, "문항 문서 열기"); })() : null),
+        section("자소서 문항", realQs(d).length || null, questions(p, d)),
         section("면접 예상 질문", d.interviewCount || null, d.interview.length ? h("ul", { class: "pd-list" }, ...d.interview.map((q) => h("li", null, trim(q)))) : null,
           d.interviewCount > d.interview.length ? h("p", { class: "pd-more-t" }, `외 ${d.interviewCount - d.interview.length}개`) : null,
           ...d.interviewDocs.map((rel) => { const l = Job.docLink(rel); return h("a", { class: "pd-more", href: l.href, target: l.external ? "_blank" : null }, `${fileName(rel)} 열기`); })),
@@ -183,11 +229,11 @@ const Detail = (() => {
       ],
       section("제출 기록", (log.length + subs.length) || null,
         log.length ? h("ul", { class: "pd-list" }, ...log.map((e) => h("li", null, h("b", null, e.date), ` ${e.event}`, e.next ? h("small", null, e.next) : null,
-          e.resume && e.resume !== "-" ? h("small", null, `이력서 ${e.resume} · 포트폴리오 ${e.portfolio} · 맞춤 ${e.tailor}`) : null))) : null,
-        subs.length ? h("ul", { class: "pd-list" }, ...subs.map((s) => h("li", null, h("b", null, `제출본 ${s.date}`), s.tailor ? ` 맞춤 ${s.tailor}` : "", h("small", null, s.files.map(fileName).join(", "))))) : null),
+          ...[["이력서", e.resume], ["포트폴리오", e.portfolio]].filter(([, v]) => v && v !== "-").map(([k, v]) => h("small", null, `${k} · ${plain(v)}`))))) : null,
+        subs.length ? h("ul", { class: "pd-list" }, ...subs.map((s) => h("li", null, h("b", null, `제출본 ${s.date}`), h("small", null, plain(s.files.join(",")))))) : null),
       d && d.files.length ? section("문서", d.files.length, h("ul", { class: "pd-files" }, ...d.files.map((rel) => {
         const l = Job.docLink(rel);
-        return h("li", null, h("a", { href: l.href, target: l.external ? "_blank" : null, rel: l.external ? "noopener" : null }, fileName(rel)));
+        return h("li", null, h("a", { href: l.href, target: l.external ? "_blank" : null, rel: l.external ? "noopener" : null }, h("span", null, plain(rel)), h("i", { "aria-hidden": "true" }, "열기")));
       }))) : null,
     ];
   }

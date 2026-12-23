@@ -64,13 +64,11 @@ const Focus = (() => {
     // 상태 낱말보다 더 알려 주는 게 있을 때만 막대 아래에 한 줄 덧붙인다
     const raw = [p.analysis, p.essay, p.portfolio, p.submit];
     const extra = (v) => (v && !/^(완료|미착수|미제출|제출 완료|필요|불필요|있음|진행 중|확인 필요|—|-)$/.test(v.trim()) ? h("p", null, v.trim().replace(/^완료\s*\((.*)\)$/, "$1")) : null);
-    const next = String(p.next || "").replace(/\s*→\s*직무분석\s*$/, "").trim();
     side.replaceChildren(
       h("header", { class: "sd-head" },
         h("div", { class: "sd-who" }, h("h2", null, p.company), h("p", null, p.role || "직무 미정")),
         h("p", { class: "sd-count" }, h("b", null, c.big), h("span", null, c.small))),
       h("div", { class: "sd-body" },
-        next ? h("div", { class: "sd-next" }, h("span", null, "다음 할 일"), h("p", null, next)) : null,
         h("ul", { class: "sd-prep" }, ...stepsOf(p).map((s, i) => h("li", null, h("span", null, s.label.replace("공고·직무 ", "")), bar(PCT[s.state], word[s.state]), h("small", null, word[s.state]), extra(raw[i])))),
         host),
       h("footer", { class: "sd-acts" },
@@ -82,7 +80,7 @@ const Focus = (() => {
   function render() {
     if (!state.job) return;
     const all = Job.postings(), old = $("#deskSide .sd-body"), top = old ? old.scrollTop : 0;
-    picked = (picked && all.find((p) => p.id === picked.id && p._stage !== Job.DROPPED)) || listOf("open").find((p) => endOf(p) > state.now) || listOf("wait")[0] || null;
+    picked = (picked && all.find((p) => p.id === picked.id && p._stage !== Job.DROPPED)) || listOf("open").find((p) => endOf(p) !== Infinity && endOf(p) > state.now) || listOf("wait")[0] || listOf("open")[0] || null;
     paintSide();
     $$(".ag-item").forEach((b) => b.setAttribute("aria-pressed", String(!!picked && b.dataset.id === String(picked.id))));
     const body = $("#deskSide .sd-body");

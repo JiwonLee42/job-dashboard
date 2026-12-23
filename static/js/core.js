@@ -121,6 +121,7 @@ function paintTheme() {
   const c = themeChoice(), dark = c === "dark" || (c === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   $("#themeBtn").setAttribute("aria-label", `${THEME_LABEL[c]} · 눌러서 테마 고르기 (지금 ${dark ? "다크모드" : "라이트모드"})`);
   $("#navTheme span").textContent = dark ? "밝게" : "어둡게";
+  $("#navTheme path").setAttribute("d", dark ? "M12 8a4 4 0 1 0 0 8a4 4 0 0 0 0-8M12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.500 17.500L19 19M19 5l-1.500 1.500M6.500 17.500L5 19" : "M20 14.500A8.500 8.500 0 1 1 9.500 4a7 7 0 0 0 10.500 10.500Z");
   $("#navTheme").onclick = () => setTheme(dark ? "light" : "dark");
   $("#themeIcon use").setAttribute("href", dark ? "#i-moon" : "#i-sun");
   $$("[data-theme-set]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.themeSet === c)));
