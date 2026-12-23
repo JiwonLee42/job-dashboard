@@ -22,6 +22,25 @@ const Docs = (() => {
     return d;
   }
 
+  /* ---------- 문서 읽기 창: 새 창을 띄우지 않고 앱 안에서 연다 ---------- */
+  document.addEventListener("click", async (e) => {
+    const a = e.target.closest?.('a[href^="/doc?"]');
+    if (!a) return;
+    e.preventDefault();
+    const rel = new URL(a.href).searchParams.get("p") || "";
+    try {
+      const res = await fetch(a.getAttribute("href"));
+      if (!res.ok) throw new Error(await res.text());
+      const text = (await res.text()).replace(/^---\n[\s\S]*?\n---\n/, "").replace(/<!--[\s\S]*?-->/g, "");
+      const name = nice(rel.split("/").pop());
+      let box = null;
+      box = dialog("dlg-doc", h("header", null, h("h2", null, name),
+        h("button", { type: "button", class: "btn", onclick: () => box.close() }, "닫기")),
+        h("div", { class: "dlg-doc-body" }, Markdown.render(text)));
+      box.setAttribute("aria-label", name);
+    } catch (err) { toast(err.message, { error: true }); }
+  });
+
   /* ---------- 제출 창: 제출 완료 + 제출본 스냅샷 ---------- */
 
   async function submit(p) {

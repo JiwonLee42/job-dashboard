@@ -162,6 +162,16 @@ await test('블록을 편집하면 저장되고 원래대로 되돌릴 수 있�
   ok(before && await paper() === before, '원래대로 안 됨');
 });
 
+await test('문서 링크는 새 창 대신 앱 안에서 열린다', async () => {
+  await open('posts');
+  await js(`document.querySelector('#rows .who-open').click(); await new Promise(r=>setTimeout(r,900));`);
+  const tabs = async () => (await (await fetch(`http://127.0.0.1:${port}/json/list`)).json()).filter((t) => t.type === 'page').length;
+  const before = await tabs();
+  ok(await js(`const a=document.querySelector('a[href^="/doc?"]'); if(!a) return false; a.click(); await new Promise(r=>setTimeout(r,900)); const d=document.querySelector('.dlg-doc'); return !!d && d.querySelector('.md').textContent.length>20`), '문서 창이 안 열림');
+  if (process.env.SHOT) writeFileSync(process.env.SHOT, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+  ok(await tabs() === before, '새 창이 열림');
+});
+
 console.log(`\n${total}개 중 ${total - failed}개 통과`);
 chrome.kill();
 process.exit(failed ? 1 : 0);

@@ -464,3 +464,9 @@ body.pd-dock #rows .tr { grid-template-columns: minmax(0, 1fr) 148px 164px; }
 @media (max-width: 600px) { .ft { flex: 1; min-width: 0; padding: 10px 12px; } }
 
 .dchip { white-space: nowrap; }
+
+.dlg-doc { width: min(760px, 94vw); max-height: 90vh; padding: 0; overflow: hidden; }
+.dlg-doc[open] { display: flex; flex-direction: column; }
+.dlg-doc header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px; border-bottom: 1px solid var(--border-soft); }
+.dlg-doc h2 { margin: 0; font-size: 17px; }
+.dlg-doc-body { overflow: auto; padding: 8px 24px 24px; line-height: 1.75; user-select: text; -webkit-user-select: text; }
