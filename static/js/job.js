@@ -240,17 +240,17 @@ const Job = (() => {
 
   function renderFunnel() {
     const live = posts().filter((p) => p._stage !== DROPPED), n = live.length;
+    const stageIn = (...s) => live.filter((p) => s.includes(p._stage)).length;
     const steps = [
       ["찾은 공고", n],
-      ["분석 끝", live.filter((p) => prepSteps(p)[0].state === "done").length],
-      ["자소서 초안 이상", live.filter((p) => p.essayLevel >= 2).length],
-      ["제출", live.filter((p) => ["submitted", "passed", "rejected"].includes(p._stage)).length],
-      ["서류탈락", live.filter((p) => p._stage === "rejected").length],
+      ["제출", stageIn("submitted", "passed", "rejected")],
+      ["결과 나옴", stageIn("passed", "rejected")],
+      ["서류 통과", stageIn("passed")],
     ];
     $("#funnel").replaceChildren(...steps.map(([label, v]) => {
       const pct = n ? Math.round((v / n) * 100) : 0;
-      return h("li", { class: "pg-row" }, h("div", { class: "pg-top" }, h("span", null, label), h("span", null, `${v}건 · ${pct}%`)),
-        h("div", { class: "pg-track", role: "progressbar", "aria-valuenow": pct, "aria-valuemin": 0, "aria-valuemax": 100, "aria-label": label }, h("div", { class: "pg-fill", style: `width:${pct}%` })));
+      return h("li", { class: "fn-row", title: `${label} ${v}건, 찾은 공고의 ${pct}%` }, h("span", null, label),
+        h("span", { class: "fn-track", "aria-hidden": "true" }, h("i", { style: `width:${pct}%` })), h("b", null, `${v}건`));
     }));
   }
 

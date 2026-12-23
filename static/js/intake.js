@@ -1,8 +1,8 @@
 "use strict";
-/* 공고 넣기(AI): 내 LLM(지금은 이 컴퓨터의 Claude Code)으로 job-application-intake 스킬을 돌리고 진행 상황을 보여 준다. */
+/* 공고 넣기: 기본은 AI 없이 읽어 확인 창을 띄운다. AI를 연결한 사람은 "AI로 분석"으로 job-application-intake 스킬을 돌릴 수 있다. */
 
 const Intake = (() => {
-  let timer = null, mode = "claude-code", connected = true;
+  let timer = null, mode = "claude-code";
 
   const fmtSec = (s) => (s < 60 ? `${Math.round(s)}초` : `${Math.floor(s / 60)}분 ${Math.round(s % 60)}초`);
 
@@ -24,8 +24,13 @@ const Intake = (() => {
       if (job.error) box.replaceChildren(job.error);
       else box.replaceChildren(Markdown.render(job.result || ""));
     }
-    $("#intakeBtn").disabled = job.status === "running";
-    $("#intakeBtn").replaceChildren(...(job.status === "running" ? [h("span", { class: "spinner", "aria-hidden": "true" }), "분석 중"] : ["분석하기"]));
+    busy(job.status === "running");
+  }
+
+  function busy(on) {
+    const ai = $("#intakeAi");
+    ai.disabled = on;
+    ai.replaceChildren(...(on ? [h("span", { class: "spinner", "aria-hidden": "true" }), "분석 중"] : ["AI로 분석"]));
   }
 
   async function poll(id) {
@@ -42,49 +47,45 @@ const Intake = (() => {
         if (added) Focus.select(added); // 방금 넣은 공고를 옆에 바로 띄운다
         toast("공고를 분석해서 대시보드에 추가했습니다");
       } else toast(job.error || "분석에 실패했습니다", { error: true });
-    } catch (e) { toast(e.message, { error: true }); $("#intakeBtn").disabled = false; }
+    } catch (e) { toast(e.message, { error: true }); busy(false); }
   }
 
+  /* 기본 등록: AI 없이 규칙으로 읽고, 사용자가 확인한 뒤 등록한다 */
   async function submit(e) {
     e.preventDefault();
     const text = $("#intakeText").value.trim();
     if (!text) { $("#intakeText").focus(); return; }
-    if (!connected) { toast("AI를 먼저 연결해 주세요. 연결 없이 쓰려면 직접 입력을 누르면 돼요."); Settings.open(); return; }
-    if (mode === "none") {
-      $("#intakeBtn").disabled = true;
-      try { const r = await api("/api/posting/parse", { text }); $("#intakeText").value = ""; Manual.open(r); }
-      catch (err) { toast(err.message, { error: true }); Manual.open({ url: /^https?:\/\//.test(text) ? text : "" }); }
-      $("#intakeBtn").disabled = false; return;
-    }
     $("#intakeBtn").disabled = true;
+    try { const r = await api("/api/posting/parse", { text }); $("#intakeText").value = ""; Manual.open(r); }
+    catch (err) { toast(err.message, { error: true }); Manual.open({ url: /^https?:\/\//.test(text) ? text : "" }); }
+    $("#intakeBtn").disabled = false;
+  }
+
+  async function analyze() {
+    const text = $("#intakeText").value.trim();
+    if (!text) { $("#intakeText").focus(); return; }
+    busy(true);
     try {
       const { id } = await api("/api/intake/start", { text });
       paint({ status: "running", log: ["시작"], started: Date.now() / 1000, finished: null });
       poll(id);
-    } catch (err) { toast(err.message, { error: true }); $("#intakeBtn").disabled = false; }
+    } catch (err) { toast(err.message, { error: true }); busy(false); }
   }
 
   async function refresh() {
     const s = await (await fetch("/api/intake")).json();
     const p = s.provider;
     mode = p.mode || "claude-code";
-    const u = p.usage && p.usage.calls ? ` · 이번 달 ${p.usage.calls}건, ${p.usage.usd != null ? `약 $${p.usage.usd}` : `${p.usage.tokens.toLocaleString()}토큰`}` : "";
-    $("#intakeSub").textContent = p.connected
-      ? (mode === "none" ? "회사와 마감일을 읽어 확인 창을 띄워요."
-        : mode === "api" ? `회사, 직무, 마감일을 뽑아 바로 추가해요${u}`
-        : mode === "codex" ? "Codex가 회사, 직무, 마감일을 뽑아 추가해요."
-        : "직무분석과 지원전략까지 만들어요. 보통 2~5분 걸려요.")
-      : "AI를 연결하면 붙여넣은 공고를 바로 분석해요.";
+    $("#intakeSub").textContent = "회사와 마감일을 읽어 확인 창을 띄워요";
     const ai = $("#intakeAi");
-    ai.classList.toggle("on", !!p.connected && mode !== "none");
-    ai.querySelector("span").textContent = !p.connected ? "AI 연결하기" : mode === "none" ? "AI 없이 쓰는 중" : p.name;
-    connected = !!p.connected; // 연결 전에도 버튼은 살려 두고, 누르면 설정으로 안내한다
+    ai.hidden = !p.connected || mode === "none"; // AI를 연결한 사람에게만 보인다
+    ai.title = ai.hidden ? "" : `${p.name}로 분석`;
     return s;
   }
 
   async function init() {
     $("#intakeForm").addEventListener("submit", submit);
-    $("#intakeAi").addEventListener("click", () => Settings.open());
+    $("#intakeAi").addEventListener("click", analyze);
     $("#intakeManual").addEventListener("click", () => Manual.open());
     const ta = $("#intakeText"), grow = () => { ta.style.height = "auto"; ta.style.height = `${Math.min(ta.scrollHeight, 260)}px`; };
     ta.addEventListener("input", grow);

@@ -111,9 +111,6 @@ main#main { max-width: none; margin: 0; padding: 0 16px 16px 0; }
 .cp-ai, .cp-manual { display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 12px; border: 0; border-radius: 12px; background: none; color: var(--muted); font: inherit; font-size: 13px; white-space: nowrap; cursor: pointer; }
 .cp-ai:hover, .cp-manual:hover { background: var(--fill); color: var(--title); }
 .cp-ai { min-width: 0; }
-.cp-ai span { overflow: hidden; text-overflow: ellipsis; }
-.cp-ai i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--z-mute); }
-.cp-ai.on i { background: var(--z-cyan); }
 .cp-go { margin-left: auto; height: 38px; padding: 0 20px; border-radius: 14px; white-space: nowrap; }
 .cp-go:disabled { background: var(--fill); border-color: transparent; color: var(--muted); cursor: default; }
 .cp p.cp-sub { margin: 8px 6px 0; font-size: 13px; color: var(--muted); }
@@ -423,3 +420,39 @@ body.pd-dock #rows .tr { grid-template-columns: minmax(0, 1fr) 148px 164px; }
   .pd-panel.split .pd-view { position: absolute; z-index: 10; inset: 0; min-height: 0; border: 0; }
   .pd-panel.split .pd-view-area, .pd-panel.split .pd-view-frame { min-height: 0; }
 }
+
+/* 붙여넣기 칸: 등록이 기본, AI 분석은 연결한 사람만 */
+.cp-bar [hidden] { display: none; }
+.cp-bar .cp-ai { margin-left: auto; }
+.cp-bar .cp-ai:not([hidden]) + .cp-go { margin-left: 6px; }
+.cp-ai:disabled { cursor: default; }
+
+/* 오른쪽 패널: 다음 할 일 먼저, 진행 상황은 한 번만 */
+.sd-next { margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: var(--fill); }
+.sd-next span { display: block; font-size: 12px; color: var(--primary-text); }
+.sd-next p { margin: 2px 0 0; font-size: 14px; font-weight: 600; line-height: 1.55; color: var(--title); word-break: keep-all; }
+.sd-prep li { row-gap: 0; }
+.sd-prep li p { grid-column: 2 / -1; margin: 0 0 4px; font-size: 12px; line-height: 1.5; color: var(--muted); }
+
+/* 리포트 그래프. 통과는 파랑, 탈락은 진회색, 대기는 하늘 */
+#report, [data-tab="report"] { --rp-pass: var(--primary); --rp-fail: light-dark(#434c55, #a6aec1); --rp-wait: light-dark(#9dcfee, #3f6280); }
+.rp-cols { display: flex; align-items: stretch; gap: 18px; height: 170px; }
+.rp-col { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; gap: 4px; width: 42px; }
+.rp-col b { align-self: end; font-size: 13px; font-weight: 600; color: var(--title); }
+.rp-col small { font-size: 12px; color: var(--muted); }
+.rp-stack { display: flex; flex-direction: column-reverse; gap: 2px; align-self: end; width: 26px; border-radius: 4px 4px 0 0; overflow: hidden; }
+.rp-stack i { min-height: 4px; }
+.rp-stack .pass, .rp-marks .pass, .rp-legend .pass { background: var(--rp-pass); }
+.rp-stack .fail, .rp-marks .fail, .rp-legend .fail { background: var(--rp-fail); }
+.rp-stack .wait, .rp-legend .wait { background: var(--rp-wait); }
+.rp-legend { display: flex; gap: 14px; margin: 10px 0 0; padding: 0; list-style: none; font-size: 12px; color: var(--muted); }
+.rp-legend li { display: flex; align-items: center; gap: 6px; }
+.rp-legend i { width: 9px; height: 9px; border-radius: 3px; }
+.rp-dots { display: grid; gap: 8px; max-width: 520px; }
+.rp-dotrow { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto; align-items: center; gap: 12px; font-size: 14px; }
+.rp-marks { display: flex; flex-wrap: wrap; gap: 4px; }
+.rp-marks i { width: 14px; height: 14px; border-radius: 50%; }
+.fn-row { display: grid; grid-template-columns: 76px minmax(0, 1fr) 40px; align-items: center; gap: 12px; padding: 3px 0; font-size: 14px; color: var(--text); }
+.fn-track { display: flex; justify-content: center; }
+.fn-track i { height: 30px; min-width: 6px; border-radius: 6px; background: var(--primary); }
+.fn-row b { text-align: right; font-weight: 600; color: var(--title); }

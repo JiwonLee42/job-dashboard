@@ -60,13 +60,19 @@ const Focus = (() => {
     if (!p) { side.replaceChildren(h("p", { class: "dk-empty" }, "공고를 넣으면 마감과 준비 상황이 여기에 보여요.")); return; }
     const c = { big: isOpen(p) ? dday(p) : Job.stageLabel(p._stage), small: Detail.deadlineText(p).split(" · ")[0] };
     const word = { done: "완료", part: "진행 중", unk: "확인 필요", todo: "전" };
-    const host = h("div", { class: "sd-body" });
+    const host = h("div", { class: "sd-more" });
+    // 상태 낱말보다 더 알려 주는 게 있을 때만 막대 아래에 한 줄 덧붙인다
+    const raw = [p.analysis, p.essay, p.portfolio, p.submit];
+    const extra = (v) => (v && !/^(완료|미착수|미제출|제출 완료|필요|불필요|있음|진행 중|확인 필요|—|-)$/.test(v.trim()) ? h("p", null, v.trim().replace(/^완료\s*\((.*)\)$/, "$1")) : null);
+    const next = String(p.next || "").replace(/\s*→\s*직무분석\s*$/, "").trim();
     side.replaceChildren(
       h("header", { class: "sd-head" },
         h("div", { class: "sd-who" }, h("h2", null, p.company), h("p", null, p.role || "직무 미정")),
-        h("p", { class: "sd-count" }, h("b", null, c.big), h("span", null, c.small)),
-        h("ul", { class: "sd-prep" }, ...stepsOf(p).map((s) => h("li", null, h("span", null, s.label.replace("공고·직무 ", "")), bar(PCT[s.state], word[s.state]), h("small", null, word[s.state]))))),
-      host,
+        h("p", { class: "sd-count" }, h("b", null, c.big), h("span", null, c.small))),
+      h("div", { class: "sd-body" },
+        next ? h("div", { class: "sd-next" }, h("span", null, "다음 할 일"), h("p", null, next)) : null,
+        h("ul", { class: "sd-prep" }, ...stepsOf(p).map((s, i) => h("li", null, h("span", null, s.label.replace("공고·직무 ", "")), bar(PCT[s.state], word[s.state]), h("small", null, word[s.state]), extra(raw[i])))),
+        host),
       h("footer", { class: "sd-acts" },
         p.url ? h("button", { type: "button", class: "btn", onclick: () => Detail.open(p, { split: true }) }, "공고 원문") : h("button", { type: "button", class: "btn", onclick: () => Detail.open(p) }, "전체 보기"),
         p.editable && isOpen(p) ? h("button", { type: "button", class: "btn btn-primary", onclick: () => Docs.submit(p) }, "제출 완료") : null));

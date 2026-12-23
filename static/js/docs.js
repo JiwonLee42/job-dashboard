@@ -236,18 +236,30 @@ const Docs = (() => {
     const posts = Job.postings().filter((p) => p._stage !== "dropped");
     const r = d.results && d.results.total ? d.results.total : null;
     const months = new Map();
-    for (const l of d.log || []) {
-      const m = monthOf(l.date);
-      if (!m) continue;
-      const k = `${m[1]}-${m[2]}`, row = months.get(k) || { sub: 0, pass: 0, fail: 0 };
-      const ev = l.event.replace(/\s/g, "");
-      if (/제출완료/.test(ev)) row.sub++;
-      else if (/서류합격|통과|최종합격/.test(ev)) row.pass++;
-      else if (/탈락/.test(ev)) row.fail++;
+    for (const p of posts) {
+      const sub = (p.log || []).find((l) => /제출\s*완료/.test(l.event)), m = sub && monthOf(sub.date);
+      const state = { passed: "pass", rejected: "fail", submitted: "wait" }[p._stage];
+      if (!m || !state) continue;
+      const k = `${m[1]}-${m[2]}`, row = months.get(k) || { pass: 0, fail: 0, wait: 0 };
+      row[state]++;
       months.set(k, row);
     }
     const ms = [...months.entries()].sort((a, b) => a[0].localeCompare(b[0])).slice(-6);
-    const mMax = Math.max(1, ...ms.map(([, v]) => v.sub));
+    const mMax = Math.max(1, ...ms.map(([, v]) => v.pass + v.fail + v.wait));
+    const RESULT = [["pass", "통과"], ["fail", "탈락"], ["wait", "대기"]];
+    const legend = (items) => h("ul", { class: "rp-legend" }, ...items.map(([k, label]) => h("li", null, h("i", { class: k }), label)));
+    const columns = () => h("div", { class: "rp-cols" }, ...ms.map(([k, v]) => {
+      const total = v.pass + v.fail + v.wait, month = `${Number(k.slice(5))}월`;
+      const label = `${month} 제출 ${total}건, ${RESULT.map(([s, n]) => `${n} ${v[s]}`).join(", ")}`;
+      return h("div", { class: "rp-col", role: "img", "aria-label": label, title: label }, h("b", null, total),
+        h("span", { class: "rp-stack", style: `height:${(total / mMax) * 100}%` }, ...RESULT.filter(([s]) => v[s]).map(([s]) => h("i", { class: s, style: `flex:${v[s]}` }))),
+        h("small", null, month));
+    }));
+    // 경험별: 결과가 나온 공고 하나가 점 하나
+    const dots = (rows) => h("div", { class: "rp-dots" }, ...rows.map((e) => h("div", { class: "rp-dotrow", title: `${e.name}: ${e.decided}건 중 ${e.passed}건 통과` },
+      h("span", { class: "rp-k" }, e.name),
+      h("span", { class: "rp-marks", "aria-hidden": "true" }, ...Array.from({ length: e.decided }, (_, i) => h("i", { class: i < e.passed ? "pass" : "fail" }))),
+      h("span", { class: "rp-v" }, `${e.decided}건 중 ${e.passed}건 통과`))));
     // 마감 며칠 전에 냈나: 제출 완료 기록 날짜와 마감일 차이
     const lead = { "당일": 0, "1일 전": 0, "2~3일 전": 0, "4일 이상": 0 };
     let leadN = 0;
@@ -274,13 +286,13 @@ const Docs = (() => {
         kpi("결과 대기", `${posts.filter((p) => p._stage === "submitted").length}`, "제출 후 아직 결과 없음")),
       h("div", { class: "grid grid-1-1 rp-grid" },
         h("div", null, h("p", { class: "today-group" }, "월별 제출 (최근 6개월)"),
-          ms.length ? bars(ms.map(([k, v]) => [`${Number(k.slice(5))}월`, v.sub, v.pass || v.fail ? `통과 ${v.pass} · 탈락 ${v.fail}` : ""]), mMax, (k, v, e) => `${k} 제출 ${v}건${e ? ` (${e})` : ""}`) : h("p", { class: "empty-note" }, "제출 기록이 없어요")),
+          ...(ms.length ? [columns(), legend(RESULT)] : [h("p", { class: "empty-note" }, "제출 기록이 없어요")])),
         ...(leadN ? [h("div", null, h("p", { class: "today-group" }, `마감 며칠 전에 냈나 (${leadN}건)`), bars(Object.entries(lead), lMax, (k, v) => `${k} 제출 ${v}건`))] : [])),
       h("p", { class: "today-group" }, "경험별 서류 통과 (결과 나온 공고 기준)"), exp);
     loadBank().then((b) => {
       const rows = b.experiences.filter((e) => e.decided).sort((a, b2) => (b2.rate ?? -1) - (a.rate ?? -1) || b2.decided - a.decided);
-      exp.replaceChildren(rows.length ? bars(rows.map((e) => [e.name, e.passed, `${e.decided}건 중 · ${e.rate}%`]), Math.max(1, ...rows.map((e) => e.decided)), (k, v, x) => `${k}: 통과 ${v} (${x})`)
-        : h("p", { class: "empty-note" }, "결과가 나온 공고가 아직 없어요"));
+      exp.replaceChildren(...(rows.length ? [dots(rows), legend([["pass", "통과"], ["fail", "탈락"]])]
+        : [h("p", { class: "empty-note" }, "결과가 나온 공고가 아직 없어요")]));
     }).catch((e) => exp.replaceChildren(h("p", { class: "empty-note" }, e.message)));
   }
 
