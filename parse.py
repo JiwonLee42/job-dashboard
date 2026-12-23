@@ -466,7 +466,12 @@ def build() -> dict:
 
     # 7) 공고 저장소(AI로 넣은 공고). md 에 같은 공고가 있으면 md 를 따른다.
     import store
-    for sp in store.load():
+    notice = ""
+    try:
+        saved = store.load()
+    except store.StoreError as e:  # md 공고는 계속 보여 주고, 화면 위에 알린다
+        saved, notice = [], str(e)
+    for sp in saved:
         if posts.find(f"{sp['company']} / {sp['role']}") is None:
             posts.items.append(store.as_posting(sp))
 
@@ -508,6 +513,7 @@ def build() -> dict:
         items.append(item)
 
     return {
+        "notice": notice,
         "updated": updated,
         "focus": meta.get("focus", ""),
         "headline": clean(header.group(1)) if header else "",

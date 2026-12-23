@@ -151,6 +151,24 @@ def _split_title(title: str):
     return "", t
 
 
+def _embedded(raw: str, key: str) -> str:
+    """화면을 그리려고 페이지 안에 심어 둔 데이터에서 값 하나를 꺼낸다(따옴표가 이스케이프돼 있어도)."""
+    m = re.search(r'\\?"%s\\?"\s*:\s*\\?"([^"\\]+)' % re.escape(key), raw)
+    return _html.unescape(m.group(1)).strip() if m else ""
+
+
+def _stated_deadline(raw: str):
+    """사이트가 스스로 적어 둔 마감일. 본문에서 날짜를 짐작하는 것보다 믿을 수 있다."""
+    m = re.search(r"마감일\s*:\s*(\d{4}-\d{2}-\d{2})(?:\s+(\d{2}:\d{2}))?", _meta(raw, "description"))  # 사람인
+    if m:
+        return m.group(1), m.group(2)
+    for key in ("closedAt", "due_time"):  # 점핏, 원티드
+        m = re.match(r"(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2}))?", _embedded(raw, key))
+        if m:
+            return m.group(1), m.group(2)
+    return None, None
+
+
 def parse(text: str) -> dict:
     text = text.strip()
     url = text if re.match(r"https?://\S+$", text) else None
@@ -171,13 +189,21 @@ def parse(text: str) -> dict:
         title = (_meta(raw, "og:title") or (re.search(r"(?is)<title[^>]*>(.*?)</title>", raw).group(1).strip() if url and re.search(r"(?is)<title", raw) else "")) if url else ""
         if not url:  # 붙여 넣은 본문이면 첫 줄을 제목으로
             title = next((l.strip() for l in text.splitlines() if l.strip()), "")[:80]
-        c, r = _split_title(_html.unescape(title))
-        out["company"] = out["company"] or _meta(raw, "og:site_name") * (0) or c
+        title = re.sub(r"^점핏\s*\|\s*", "", _html.unescape(title))
+        if url:
+            out["company"] = out["company"] or _embedded(raw, "companyName")
+        c, r = _split_title(title) if not (url and out["company"]) else ("", title)
+        out["company"] = out["company"] or c
         out["role"] = out["role"] or r
+    if url and not out["deadline_date"]:
+        out["deadline_date"], out["deadline_time"] = _stated_deadline(raw)
     if not out["deadline_date"]:
         out["deadline_date"], out["deadline_time"], out["rolling"] = _deadline(body)
     else:
         out["rolling"] = False
+    if out["deadline_time"] == "00:00":  # 시각 없이 날짜만 적은 값이라, 자정 마감으로 보이지 않게 비운다
+        out["deadline_time"] = None
+    out["role"] = re.sub(r"\s*\(D-\d+\)$", "", str(out["role"]))
     out["summary"] = (_meta(raw, "og:description") if url else "")[:60]
     out["found"] = {k: bool(out[k]) for k in ("company", "role", "deadline_date")}
     return out

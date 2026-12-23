@@ -4,6 +4,7 @@
 """
 import json
 import re
+import shutil
 import uuid
 from datetime import datetime
 
@@ -27,10 +28,21 @@ def _file():
 
 
 def load() -> list:
+    """저장한 공고. 파일이 깨졌으면 빈 목록으로 넘기지 않는다. 넘기면 다음 저장 때 예전 공고가 덮어써진다."""
     try:
-        return json.loads(_file().read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        items = json.loads(_file().read_text(encoding="utf-8"))
+        if not isinstance(items, list):
+            raise ValueError
+        return items
+    except FileNotFoundError:
         return []
+    except ValueError:
+        copy = _file().with_suffix(".broken")
+        if not copy.exists():  # 처음 깨진 상태를 남겨 둔다
+            shutil.copyfile(_file(), copy)
+        raise StoreError(500, f"공고 저장 파일이 깨져서 저장을 멈췄어요. {copy} 에 복사해 뒀어요. {_file().name} 을 고치거나 지우면 다시 저장돼요")
+    except OSError:
+        raise StoreError(500, f"공고 저장 파일을 읽지 못해서 저장을 멈췄어요. {_file()}")
 
 
 def _save(items: list) -> None:
@@ -40,7 +52,21 @@ def _save(items: list) -> None:
     tmp.replace(_file())
 
 
+def _check(fields: dict) -> None:
+    """비어 있는 이름과 날짜가 아닌 마감일은 저장하지 않는다. 저장하면 목록과 일정 계산이 깨진다."""
+    for key, label in (("company", "회사"), ("role", "직무")):
+        if key in fields and not str(fields[key] or "").strip():
+            raise StoreError(400, f"{label}를 적어 주세요")
+    for key, fmt, label in (("deadline_date", "%Y-%m-%d", "마감일"), ("deadline_time", "%H:%M", "마감 시각")):
+        if fields.get(key):
+            try:
+                datetime.strptime(str(fields[key]), fmt)
+            except ValueError:
+                raise StoreError(400, f"{label} 형식이 올바르지 않아요")
+
+
 def add(fields: dict) -> dict:
+    _check({"company": None, "role": None, **fields})
     items = load()
     dup = next((p for p in items if p["company"] == fields["company"] and p["role"] == fields["role"]), None)
     if dup:
@@ -80,6 +106,7 @@ def update(pid: str, fields: dict) -> str:
     p = next((x for x in items if x["id"] == pid), None)
     if p is None:
         raise StoreError(404, "공고를 찾지 못했어요")
+    _check(fields)
     changed = []
     for k, v in fields.items():
         if k in EDITABLE and p.get(k) != v:

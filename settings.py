@@ -10,6 +10,7 @@
 import json
 import os
 import shutil
+import subprocess
 import sys
 
 import shlex
@@ -97,9 +98,14 @@ def codex_path() -> str:
 
 
 def mcp_command() -> str:
-    here = Path(__file__).resolve().parent
-    parts = ["claude", "mcp", "add", "job-dashboard", "--", "python" if sys.platform == "win32" else "python3", str(here / "mcp_server.py"),
+    if getattr(sys, "frozen", False):  # 설치한 앱에는 .py 파일이 없어서 앱 자신을 서버로 띄운다
+        run = [sys.executable, "--mcp"]
+    else:
+        run = ["python" if sys.platform == "win32" else "python3", str(Path(__file__).resolve().parent / "mcp_server.py")]
+    parts = ["claude", "mcp", "add", "job-dashboard", "--", *run,
              "--md", str(parse.DASHBOARD), "--root", str(parse.ROOT), "--data-dir", str(edit.DATA_DIR)]
+    if sys.platform == "win32":  # 윈도우 명령 창은 작은따옴표를 모른다
+        return subprocess.list2cmdline(parts)
     return " ".join(shlex.quote(x) for x in parts)
 
 

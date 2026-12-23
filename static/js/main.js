@@ -29,12 +29,13 @@ const App = (() => {
 
   function showErrors() {
     const box = $("#error"), bad = Object.keys(state.errors);
-    box.hidden = bad.length === 0;
+    const notice = (state.job && state.job.notice) || "";
+    box.hidden = bad.length === 0 && !notice;
     if (bad.length && bad.every((k) => state.errors[k] === NO_SERVER)) {
       box.textContent = `${NO_SERVER}. 터미널에서 serve.py 가 켜져 있는지, 주소(포트)가 맞는지 확인하세요. 켜져 있다면 동기화 버튼으로 다시 읽습니다.`;
       return;
     }
-    box.textContent = bad.map((k) => `${NAMES[k]}를 읽지 못했습니다: ${state.errors[k]}`).join(" / ") + (bad.length ? " — 파일 형식을 확인하고 다시 읽어주세요." : "");
+    box.textContent = bad.map((k) => `${NAMES[k]}를 읽지 못했습니다: ${state.errors[k]}`).join(" / ") + (bad.length ? " — 파일 형식을 확인하고 다시 읽어주세요." : notice);
   }
 
   function renderAll() {

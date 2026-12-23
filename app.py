@@ -153,6 +153,14 @@ def main():
     # 창 없는 윈도우 앱은 출력 통로가 없어 print 가 멈춘다
     sys.stdout = sys.stdout or open(os.devnull, "w", encoding="utf-8")
     sys.stderr = sys.stderr or open(os.devnull, "w", encoding="utf-8")
+    if "--mcp" in sys.argv:  # 설치한 앱을 Claude Code, Codex 의 MCP 서버로 실행한다
+        sys.argv.remove("--mcp")
+        import mcp_server
+        # 창 없는 앱은 표준 입출력이 비어 있을 수 있어서 통로 번호로 직접 연다
+        sys.stdin = open(0, encoding="utf-8", closefd=False)
+        sys.stdout = open(1, "w", encoding="utf-8", newline="\n", closefd=False)
+        mcp_server.main()
+        return
     os.environ["PATH"] = os.pathsep.join([os.environ.get("PATH", ""), *osinfo.extra_paths()])
     if "--test-notification" in sys.argv:  # 묶은 앱에서 알림이 되는지 확인할 때 쓴다
         import notify_mac

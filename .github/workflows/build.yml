@@ -5,7 +5,7 @@ on:
     inputs:
       version:
         description: MSIX version (x.y.z)
-        default: "1.0.4"
+        default: "1.0.5"
   push:
     tags: ["v*"]
 
@@ -41,6 +41,12 @@ jobs:
           kill $!
           git checkout -- demo
       - run: pyinstaller --noconfirm --windowed --name job-dashboard --icon assets/icon.png --add-data "static:static" app.py
+      # 설치한 앱이 MCP 서버로 뜨는지 확인한다(설정 화면의 등록 명령이 실행하는 것)
+      - name: mcp answers from the built app
+        run: |
+          if [ "${{ matrix.name }}" = windows ]; then bin=dist/job-dashboard/job-dashboard.exe; else bin=dist/job-dashboard.app/Contents/MacOS/job-dashboard; fi
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | "$bin" --mcp > mcp.log
+          grep -q add_posting mcp.log
       - name: zip (windows)
         if: matrix.name == 'windows'
         shell: pwsh
