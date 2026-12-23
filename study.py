@@ -385,7 +385,7 @@ def _project_dir(name: str) -> Path:
 
 def create_project_note(project: str, items, date: str) -> dict:
     """`프로젝트/<프로젝트>/작업/날짜 제목.md` 작업 노트를 만든다(이미 있으면 그대로). 첫 줄이 제목, 전부 ‘오늘 할 것’ 체크리스트가 된다."""
-    project = re.sub(r"[\\/:*?\"<>|]", " ", str(project)).strip()
+    project = re.sub(r"[\\/:*?\"<>|]", " ", str(project)).strip().strip(".").strip()
     items = [i for i in (_clean_item(x) for x in items) if i][:30]
     if not project or not items:
         raise ValueError("프로젝트와 할 일을 입력해주세요")

@@ -1,10 +1,16 @@
 import sys
+import threading
 import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+import intake  # noqa: E402
 import parse  # noqa: E402
 import plain  # noqa: E402
+import serve  # noqa: E402
 import settings  # noqa: E402
 
 
@@ -29,6 +35,42 @@ class Safety(unittest.TestCase):
         self.assertIsNone(parse.parse_deadline("13-40 25:99", 2026, 12))
         self.assertEqual(parse.parse_deadline("2026-12-23", 2026, 12)["date"], "2026-12-23")
         self.assertEqual(parse.parse_deadline("09-20 23:59", 2026, 9)["time"], "23:59")
+
+    def test_analysis_opens_only_pasted_sites(self):
+        self.assertEqual(intake._allowed_tools("공고 본문만"), ["WebSearch", "Skill"])
+        self.assertIn("WebFetch(domain:jobs.example.com)", intake._allowed_tools("https://jobs.example.com/1 마감"))
+        for tool in ("Read", "Write", "Edit", "WebFetch"):
+            self.assertNotIn(tool, intake.ALLOWED_TOOLS)
+
+    def test_only_the_app_window_can_call_the_server(self):
+        server = ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        base = f"http://127.0.0.1:{server.server_address[1]}"
+        serve.TOKEN = "secret-token"
+
+        def status(url, cookie="", data=None):
+            headers = {"Cookie": cookie, "X-Dashboard": "1", "Content-Type": "application/json"}
+            try:
+                with urllib.request.urlopen(urllib.request.Request(base + url, data=data, headers=headers)) as r:
+                    return r.status
+            except urllib.error.HTTPError as e:
+                return e.code
+
+        try:
+            self.assertEqual(status("/api/settings"), 403)
+            self.assertEqual(status("/api/settings/save", data=b"{}"), 403)
+            self.assertEqual(status("/doc?p=x"), 403)
+            self.assertEqual(status("/api/settings", "cb_token=wrong"), 403)
+            self.assertEqual(status("/api/settings", "cb_token=secret-token"), 200)
+            jar = urllib.request.build_opener(urllib.request.HTTPCookieProcessor())
+            with jar.open(base + "/?t=secret-token") as r:
+                self.assertEqual(r.geturl(), base + "/")
+            with jar.open(base + "/api/settings") as r:
+                self.assertEqual(r.status, 200)
+        finally:
+            serve.TOKEN = ""
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

@@ -22,8 +22,10 @@
 import argparse
 import json
 import mimetypes
+import secrets
 import os
 import sys
+from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -56,6 +58,8 @@ if sys.stdout:
 STATIC = (Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "static").resolve()  # 앱으로 묶으면 _MEIPASS 안에 있다
 DOC_ROOTS = [parse.ROOT / "00_마스터_현황", parse.ROOT / "01_portfolio", parse.ROOT / "02_applications"]
 MAX_BODY = 65536  # 한글 300줄을 한 번에 붙여넣어도 들어가도록
+TOKEN = ""  # app.py 가 실행할 때마다 새로 만든다
+COOKIE = "cb_token"
 
 
 def _job():
@@ -269,6 +273,13 @@ POST_API = {
 
 
 class Handler(BaseHTTPRequestHandler):
+    def _token_ok(self) -> bool:
+        """앱이 띄운 화면만 데이터를 읽고 쓴다. 토큰 없이 켠 서버(개발, 테스트)는 검사하지 않는다."""
+        if not TOKEN:
+            return True
+        got = SimpleCookie(self.headers.get("Cookie", "")).get(COOKIE)
+        return bool(got) and secrets.compare_digest(got.value.encode(), TOKEN.encode())
+
     def _send(self, status: int, body: bytes, ctype: str, cache: str = "no-store"):
         self.send_response(status)
         self.send_header("Content-Type", ctype)
@@ -293,6 +304,18 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok():
             return self._send(421, "허용되지 않은 주소입니다.".encode("utf-8"), "text/plain; charset=utf-8")
         url = urlparse(self.path)
+        given = parse_qs(url.query).get("t", [""])[0]
+        if TOKEN and url.path == "/" and given and secrets.compare_digest(given.encode(), TOKEN.encode()):
+            # 첫 접속에서 토큰을 쿠키로 바꾸고 주소에서는 지운다
+            self.send_response(302)
+            self.send_header("Set-Cookie", f"{COOKIE}={TOKEN}; Path=/; HttpOnly; SameSite=Strict")
+            self.send_header("Location", "/")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
+        if url.path.startswith("/api/") or url.path == "/doc":
+            if not self._token_ok():
+                return self._json(403, {"error": "앱 화면에서만 열 수 있어요"})
         if url.path in GET_API:
             try:
                 return self._json(200, GET_API[url.path]())
@@ -341,6 +364,8 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self._host_ok():
             return self._send(421, "허용되지 않은 주소입니다.".encode("utf-8"), "text/plain; charset=utf-8")
+        if not self._token_ok():
+            return self._json(403, {"ok": False, "error": "앱 화면에서만 열 수 있어요"})
         route = POST_API.get(urlparse(self.path).path)
         if route is None:
             return self._json(404, {"ok": False, "error": "찾을 수 없습니다"})

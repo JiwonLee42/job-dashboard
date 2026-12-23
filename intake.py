@@ -9,11 +9,13 @@
 """
 import json
 import re
+import re
 import shutil
 import subprocess
 import threading
 import time
 import uuid
+from urllib.parse import urlparse
 
 import llm
 import osinfo
@@ -23,7 +25,15 @@ import settings
 import store
 
 TIMEOUT = 15 * 60
-ALLOWED_TOOLS = "Read Write Edit Glob Grep WebFetch WebSearch Skill"
+# 공고 본문은 남이 쓴 글이라 그 안의 지시를 따를 수 있다. 파일 도구는 허용 목록에 넣지 않아서
+# 작업 폴더 안만 읽고(기본) 고치며(acceptEdits), 페이지 열기는 사용자가 붙여 넣은 링크의 사이트만 된다
+ALLOWED_TOOLS = ["WebSearch", "Skill"]
+DENIED_TOOLS = ["Bash", "Edit(.claude/**)"]
+
+
+def _allowed_tools(text: str) -> list:
+    hosts = {urlparse(u).hostname for u in re.findall(r"https?://[^\s<>\"')\]]+", text)}
+    return ALLOWED_TOOLS + [f"WebFetch(domain:{h})" for h in sorted(h for h in hosts if h)]
 EXTRA = (
     "\n\n이 실행은 대시보드 화면의 '공고 넣기' 버튼에서 왔다. 사용자에게 되물을 수 없으니 "
     "확인이 필요한 결정(예: 지금 할 일 교체)은 하지 말고 마지막 보고에 '확인 필요'로 적어라. "
@@ -85,7 +95,8 @@ def _run(job: dict, text: str):
         osinfo.command("claude"), "-p", *([] if osinfo.WINDOWS else [prompt]),
         "--output-format", "stream-json", "--verbose",
         "--permission-mode", "acceptEdits",
-        "--allowedTools", ALLOWED_TOOLS, "--disallowedTools", "Bash",
+        "--allowedTools", ",".join(_allowed_tools(text)), "--disallowedTools", ",".join(DENIED_TOOLS),
+        "--strict-mcp-config",
         "--no-session-persistence",
     ]
     # 여러 줄 지시는 명령 인자 대신 입력으로 넘긴다 (윈도우의 .cmd 는 줄바꿈 있는 인자를 자른다)
@@ -129,7 +140,6 @@ def _run(job: dict, text: str):
 
 
 def _page_text(url: str) -> str:
-    import re
     try:
         raw = plain.fetch(url)  # 내부망 주소는 여기서 막힌다
     except plain.PlainError as e:

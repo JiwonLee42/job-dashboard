@@ -6,6 +6,7 @@
 """
 import json
 import os
+import secrets
 import socket
 import subprocess
 import sys
@@ -180,6 +181,7 @@ def main():
     argv = ["--port", str(port), "--md", str(root / DASH_REL), "--root", str(root), "--data-dir", str(data)]
     if root == DEMO_ROOT and DEMO_PLAN.is_dir():
         argv += ["--plan-dir", str(DEMO_PLAN)]
+    serve.TOKEN = secrets.token_urlsafe(32)
     threading.Thread(target=serve.main, args=(argv,), daemon=True).start()
     url = f"http://127.0.0.1:{port}/"
     for _ in range(100):
@@ -193,7 +195,7 @@ def main():
     alerts.start(notify_mac.send)
     screen = webview.screens[0]  # 윈도우 배율 125~150% 노트북은 화면이 기본 창보다 작다
     w, h = min(1360, screen.width - 20), min(880, screen.height - 60)
-    webview.create_window("커리어보드", url, width=w, height=h, min_size=(min(980, w), min(640, h)))
+    webview.create_window("커리어보드", f"{url}?t={serve.TOKEN}", width=w, height=h, min_size=(min(980, w), min(640, h)))
     webview.start(private_mode=False, storage_path=str(SUPPORT / "webview"))
 
 
