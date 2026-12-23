@@ -150,6 +150,9 @@ def _free_port() -> int:
 
 
 def main():
+    # 배포한 맥 앱의 파이썬은 빌드한 컴퓨터의 인증서 경로를 본다. 링크를 읽을 수 있게 macOS 기본 인증서를 쓴다
+    if sys.platform == "darwin" and getattr(sys, "frozen", False):
+        os.environ.setdefault("SSL_CERT_FILE", "/etc/ssl/cert.pem")
     # 창 없는 윈도우 앱은 출력 통로가 없어 print 가 멈춘다
     sys.stdout = sys.stdout or open(os.devnull, "w", encoding="utf-8")
     sys.stderr = sys.stderr or open(os.devnull, "w", encoding="utf-8")
@@ -188,7 +191,9 @@ def main():
     import alerts
     import notify_mac
     alerts.start(notify_mac.send)
-    webview.create_window("커리어보드", url, width=1360, height=880, min_size=(980, 640))
+    screen = webview.screens[0]  # 윈도우 배율 125~150% 노트북은 화면이 기본 창보다 작다
+    w, h = min(1360, screen.width - 20), min(880, screen.height - 60)
+    webview.create_window("커리어보드", url, width=w, height=h, min_size=(min(980, w), min(640, h)))
     webview.start(private_mode=False, storage_path=str(SUPPORT / "webview"))
 
 

@@ -35,6 +35,7 @@ import plain
 import llm
 import settings
 import store
+import update
 import intern
 import parse
 import portfolio
@@ -63,7 +64,7 @@ def _job():
     return data
 
 
-GET_API = {"/api/settings": settings.public, "/api/alerts": alerts.options, "/api/intake": intake.state, "/api/data": _job, "/api/job": _job, "/api/study": lambda: study.scan(), "/api/plan": lambda: plan.scan(), "/api/portfolio": lambda: portfolio.scan(), "/api/routine": lambda: routine.scan(), "/api/intern": lambda: intern.scan()}
+GET_API = {"/api/update": lambda: update.check(), "/api/settings": settings.public, "/api/alerts": alerts.options, "/api/intake": intake.state, "/api/data": _job, "/api/job": _job, "/api/study": lambda: study.scan(), "/api/plan": lambda: plan.scan(), "/api/portfolio": lambda: portfolio.scan(), "/api/routine": lambda: routine.scan(), "/api/intern": lambda: intern.scan()}
 
 
 # 쿼리를 받는 읽기 전용 API: 서류 버전 · 경험/문항 은행 · 누적 리포트

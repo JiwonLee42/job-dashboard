@@ -127,6 +127,41 @@ await test('저장 파일이 깨지면 화면 위에 알린다', async () => {
   } finally { writeFileSync(file, good); }
 });
 
+await test('좁은 창에서 마감 일정이 접히거나 가려지지 않는다', async () => {
+  await size(860, 600); await open();
+  const r = await js(`const a=document.querySelector('.desk-main .dk-list').getBoundingClientRect(), b=document.querySelector('.desk-side').getBoundingClientRect(); return [Math.round(a.height), Math.round(b.top-a.bottom)]`);
+  await size(1360, 850);
+  ok(r[0] > 150 && r[1] >= 0, `목록 높이 ${r[0]}, 상세와의 간격 ${r[1]}`);
+});
+
+await test('새 버전이 있을 때만 알린다', async () => {
+  await open();
+  ok(await js(`return document.querySelector('#update').hidden`), '새 버전이 없는데 알림이 뜸');
+  writeFileSync(process.env.RELEASE_FILE, JSON.stringify({ tag_name: 'v99.0.0' }));
+  await open(); await sleep(300);
+  ok(await js(`const e=document.querySelector('#update'); return !e.hidden && e.textContent.includes('99.0.0') && e.querySelector('a').href.includes('releases/latest')`), '알림이 안 보임');
+  if (process.env.SHOT) writeFileSync(process.env.SHOT, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+});
+
+await test('블록을 편집하면 저장되고 원래대로 되돌릴 수 있다', async () => {
+  const wait = `await new Promise(r=>setTimeout(r,900));`;
+  const openEssay = async () => { await open('posts'); await js(`document.querySelector('#rows .who-open').click(); ${wait} document.querySelector('.pd-assemble').click(); ${wait}`); };
+  const press = (label) => js(`[...document.querySelectorAll('.dlg-essay button')].find(b=>b.textContent==='${label}').click(); ${wait}`);
+  const paper = () => js(`return document.querySelector('.es-para p')?.textContent || ''`);
+  await openEssay();
+  await press('어울리는 문단으로 채우기');
+  const before = await paper();
+  await press('편집하기');
+  await js(`const t=document.querySelector('.es-edit'); t.value='내가 고친 문장입니다.'; t.dispatchEvent(new Event('input')); ${wait}`);
+  if (process.env.SHOT) writeFileSync(process.env.SHOT, Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).result.data, 'base64'));
+  ok(await js(`return document.querySelector('.es-meter span').textContent.startsWith('12')`), '글자 수가 안 바뀜');
+  await openEssay();
+  ok(await paper() === '내가 고친 문장입니다.', '다시 열면 고친 글이 없음: ' + await paper());
+  await press('편집하기'); await press('원래대로');
+  await openEssay();
+  ok(before && await paper() === before, '원래대로 안 됨');
+});
+
 console.log(`\n${total}개 중 ${total - failed}개 통과`);
 chrome.kill();
 process.exit(failed ? 1 : 0);

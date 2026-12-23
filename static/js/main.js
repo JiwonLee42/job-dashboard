@@ -189,5 +189,14 @@ const App = (() => {
   paintTheme();
   reload();
 
+  // 새 버전이 있으면 위에 한 줄로 알린다
+  fetch("/api/update").then((r) => r.json()).then((u) => {
+    if (!u.version) return;
+    const box = $("#update"), link = document.createElement("a");
+    link.href = u.url; link.target = "_blank"; link.rel = "noopener"; link.textContent = "받기";
+    box.replaceChildren(`새 버전 ${u.version}이 나왔어요 `, link);
+    box.hidden = false;
+  }).catch(() => {});
+
   return { reload, renderAll };
 })();

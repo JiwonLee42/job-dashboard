@@ -76,3 +76,9 @@
 .es-note { flex: 1; min-width: 0; font-size: 12px; line-height: 1.5; text-align: right; color: var(--muted); }
 @media (hover: none) { .es-ops button { opacity: 1; } }
 @media (max-width: 760px) { .es-work { grid-template-columns: 1fr; grid-template-rows: 40% 1fr; } .es-foot { flex-wrap: wrap; } }
+
+.es-ops button.es-editbtn { display: block; width: auto; padding: 0 8px; font-size: 12px; color: var(--primary-text); white-space: nowrap; opacity: 1; }
+.es-para.editing { padding-left: 10px; }
+.es-edit { width: 100%; resize: none; overflow: hidden; line-height: 1.85; }
+.es-acts { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-top: 8px; }
+.es-acts small { margin-right: auto; font-size: 12px; color: var(--muted); }

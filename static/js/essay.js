@@ -64,7 +64,15 @@ const Essay = (() => {
     const ruleBox = h("div", { class: "es-rulebox", hidden: true }, rules);
 
     const draft = () => picked.map((b) => b.text).join("\n\n");
-    const save = () => api("/api/essay/save", { key, ids: picked.map((b) => b.id) }).catch((e) => toast(e.message, { error: true }));
+    // 고친 글은 이 문항에만 남긴다. 원본 문단 문서는 바꾸지 않는다
+    let editing = null, later = null, timerSave = null;
+    const flush = () => { clearTimeout(timerSave); if (later) { api("/api/essay/save", later).catch((e) => toast(e.message, { error: true })); later = null; } };
+    const save = (wait = 0) => {
+      later = { key, ids: picked.map((b) => b.id), texts: Object.fromEntries(all.filter((b) => b.text !== b.orig).map((b) => [b.id, b.text])) };
+      clearTimeout(timerSave);
+      if (wait) timerSave = setTimeout(flush, wait); else flush();
+    };
+    const setText = (b, text) => { b.text = text; b.chars = count(text); };
     const changed = () => { view = "draft"; save(); paint(); };
     const add = (b, at = picked.length) => { if (!picked.includes(b)) { picked.splice(at, 0, b); changed(); } };
     const drop = (b) => { picked.splice(picked.indexOf(b), 1); changed(); };
@@ -121,11 +129,25 @@ const Essay = (() => {
       if (from.b) add(from.b, i); else move(from.i, i > from.i ? i - 1 : i);
     });
 
+    function editEl(b) {
+      const area = h("textarea", { class: "st-input es-edit", "aria-label": `${b.title} 편집` });
+      area.value = b.text;
+      const fit = () => { area.style.height = "auto"; area.style.height = `${area.scrollHeight + 2}px`; };
+      const size = h("small", null, `${fmt(b.chars)}자`);
+      area.addEventListener("input", () => { setText(b, area.value); size.textContent = `${fmt(b.chars)}자`; fit(); paintMeter(); save(400); });
+      requestAnimationFrame(() => { fit(); area.focus(); });
+      return h("div", { class: "es-para editing" }, area,
+        h("div", { class: "es-acts" }, size,
+          h("button", { type: "button", class: "btn", onclick: () => { setText(b, b.orig); save(); editing = null; paint(); } }, "원래대로"),
+          h("button", { type: "button", class: "btn btn-primary", onclick: () => { flush(); editing = null; paint(); } }, "완료")));
+    }
+
     function paraEl(b, i) {
+      if (editing === b) return editEl(b);
       const act = (d2, label, fn, off) => h("button", { type: "button", "aria-label": label, title: label, disabled: off || null, onclick: fn }, icon(d2));
       const grip = h("span", { class: "es-grip", draggable: "true", title: "끌어서 순서 바꾸기" }, icon(IC.grip));
       const el = h("div", { class: "es-para" }, grip, h("p", null, b.text),
-        h("div", { class: "es-ops" }, h("small", null, `${fmt(b.chars)}자`), act(IC.up, "위로", () => move(i, i - 1), i === 0), act(IC.down, "아래로", () => move(i, i + 1), i === picked.length - 1), act(IC.x, "빼기", () => drop(b))));
+        h("div", { class: "es-ops" }, h("small", null, `${fmt(b.chars)}자`), h("button", { type: "button", class: "es-editbtn", onclick: () => { editing = b; paintPaper(); } }, "편집하기"), act(IC.up, "위로", () => move(i, i - 1), i === 0), act(IC.down, "아래로", () => move(i, i + 1), i === picked.length - 1), act(IC.x, "빼기", () => drop(b))));
       grip.addEventListener("dragstart", (e) => { drag = { i }; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", b.title); e.dataTransfer.setDragImage(el, 12, 12); });
       grip.addEventListener("dragend", endDrag);
       return el;
@@ -140,15 +162,20 @@ const Essay = (() => {
       })));
     }
 
-    function paintPaper() {
-      const running = status === "running", showResult = view === "result";
-      views.hidden = !result && !running;
-      views.replaceChildren(...[["draft", "내 문단"], ["result", "AI가 이은 글"]].map(([id, name]) => h("button", { type: "button", role: "tab", "aria-selected": String(view === id), onclick: () => { view = id; paintPaper(); } }, name)));
+    function paintMeter() {
+      const showResult = view === "result", running = status === "running";
       const total = showResult ? (running ? 0 : count(result)) : picked.reduce((s, b) => s + b.chars, 0), over = limit && total > limit;
       meter.className = `es-meter${over ? " over" : ""}`;
       meter.replaceChildren(h("span", null, limit ? `${fmt(total)} / ${fmt(limit)}자` : `${fmt(total)}자`),
         ...(limit ? [h("span", { class: "wt", "aria-hidden": "true" }, h("i", { style: `width:${Math.min(100, (total / limit) * 100)}%` }))] : []),
         ...(over ? [h("span", null, `${fmt(total - limit)}자 넘음`)] : []));
+    }
+
+    function paintPaper() {
+      const running = status === "running", showResult = view === "result";
+      views.hidden = !result && !running;
+      views.replaceChildren(...[["draft", "내 문단"], ["result", "AI가 이은 글"]].map(([id, name]) => h("button", { type: "button", role: "tab", "aria-selected": String(view === id), onclick: () => { view = id; paintPaper(); } }, name)));
+      paintMeter();
 
       if (showResult && running) paper.replaceChildren(h("div", { class: "es-wait", role: "status" }, h("span", { class: "spinner", "aria-hidden": "true" }), h("p", null, "문단 사이를 잇고 있어요"), h("small", null, `${seconds}초 지남. 창을 닫아도 계속돼요.`)));
       else if (showResult) paper.replaceChildren(...resultEls(), h("p", { class: "es-legend" }, h("mark", null, "색칠한 문장"), "은 내 문단에 없던 문장이에요. 제출 전에 확인해 주세요."));
@@ -193,7 +220,7 @@ const Essay = (() => {
 
     /* ---------- 문항 바꾸기 ---------- */
     async function load(next) {
-      const at = ++turn; clearTimeout(timer);
+      const at = ++turn; clearTimeout(timer); flush();
       let blocks, saved;
       const nextKey = `${p.id}|${ask(next)}`;
       try {
@@ -201,6 +228,8 @@ const Essay = (() => {
       } catch (e) { toast(e.message, { error: true }); return false; }
       if (at !== turn) return false;
       q = next; key = nextKey; limit = num(q.limit); all = blocks.blocks || [];
+      editing = null;
+      all.forEach((b) => { b.orig = b.text; const mine = (saved.texts || {})[b.id]; if (mine != null) setText(b, mine); });
       picked = (saved.ids || []).map((id) => all.find((b) => b.id === id)).filter(Boolean);
       ({ result, source, status, seconds } = saved);
       view = result || status === "running" ? "result" : "draft";
@@ -220,7 +249,7 @@ const Essay = (() => {
       h("div", { class: "es-work" },
         h("section", { class: "es-left", "aria-label": "내 문단" }, search, filters, list),
         h("section", { class: "es-right", "aria-label": "이어진 글" }, h("div", { class: "es-bar" }, meter, views), paper, ruleBox, foot)));
-    dlg.addEventListener("close", () => { turn++; clearTimeout(timer); dlg.remove(); });
+    dlg.addEventListener("close", () => { flush(); turn++; clearTimeout(timer); dlg.remove(); });
     if (!(await load(first))) return;
     document.body.append(dlg);
     dlg.showModal();

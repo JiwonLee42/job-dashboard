@@ -9,4 +9,4 @@ from harness import demo_server
 
 with demo_server() as (url, _, data):
     sys.exit(subprocess.run(["node", "--experimental-websocket", str(Path(__file__).with_name("ui.mjs"))],
-                            env={**os.environ, "APP_URL": url, "DATA_DIR": str(data)}).returncode)
+                            env={**os.environ, "APP_URL": url, "DATA_DIR": str(data), "RELEASE_FILE": str(data.parent / "release.json")}).returncode)

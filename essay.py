@@ -60,13 +60,16 @@ def _key(body: dict) -> str:
 def get(body: dict) -> dict:
     key = _key(body)
     d, job = _read().get(key, {}), _jobs.get(key, {})
-    return {"ids": d.get("ids"), "result": d.get("result", ""), "source": d.get("source", ""),
+    return {"ids": d.get("ids"), "texts": d.get("texts", {}), "result": d.get("result", ""), "source": d.get("source", ""),
             "status": job.get("status", ""), "error": job.get("error", ""),
             "seconds": round(time.time() - job["started"]) if job else 0}
 
 
 def save(body: dict) -> dict:
-    _update(_key(body), {"ids": [str(i) for i in body.get("ids") or []][:30]})
+    values = {"ids": [str(i) for i in body.get("ids") or []][:30]}
+    if isinstance(body.get("texts"), dict):  # 블록을 고친 글. 원본과 같은 것은 화면이 보내지 않는다
+        values["texts"] = {str(k): str(v)[:5000] for k, v in list(body["texts"].items())[:60]}
+    _update(_key(body), values)
     return {}
 
 
