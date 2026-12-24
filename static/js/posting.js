@@ -7,7 +7,7 @@ const Detail = (() => {
   const fitOf = (p, d) => (d && d.fit && d.fit.score) || (() => { const m = /Fit\s*(?:약\s*)?(\d{2,3})/.exec(`${p.analysis || ""} ${p.next || ""} ${p.note || ""}`); return m ? Number(m[1]) : null; })();
   const fileName = (rel) => rel.split("/").pop().replace(/\.md$/, "");
   /* 기록에 남는 "마스터_이력서.md#0cd7cf7" 은 해시와 확장자를 떼고 이름만 보여 준다 */
-  const plain = (v) => String(v || "").split(",").map((s) => fileName(s.trim().replace(/#[0-9a-f]{6,}$/i, "")).replace(/\.(pdf|docx|hwp)$/i, "").replace(/_/g, " ")).filter(Boolean).join(", ");
+  const plain = (v) => String(v || "").split(",").map((s) => fileName(s.trim().replace(/#[0-9a-f]{6,}$/i, "")).replace(/\.(pdf|docx|hwpx?)$/i, "").replace(/_/g, " ")).filter(Boolean).join(", ");
 
   const backed = (x) => x.why || x.basis;
   function section(title, count, ...body) {
@@ -173,7 +173,7 @@ const Detail = (() => {
       } catch (e) { pick.hidden = true; return note("서류 목록을 읽지 못했어요"); }
       if (!files.length) { pick.hidden = true; return note(`아직 ${KINDS[kind]} 파일이 없어요`); }
       pick.append(...files.map((f, i) => h("option", { value: String(i) },
-        `${f.mine ? "이 공고용" : "기본"} · ${f.name.replace(/\.(md|txt|pdf|docx?|hwp|html)$/i, "").replace(/_/g, " ")}`)));
+        `${f.mine ? "이 공고용" : "기본"} · ${f.name.replace(/\.(md|txt|pdf|docx?|hwpx?|html)$/i, "").replace(/_/g, " ")}`)));
       pick.onchange = () => load(files[Number(pick.value)]);
       load(files[0]);
     })();

@@ -75,6 +75,15 @@ class Qa(unittest.TestCase):
         with self.assertRaisesRegex(intake.IntakeError, "100,000자"):
             intake.fits("가" * 100_001)
 
+    def test_a_link_must_look_like_an_address(self):
+        for bad in ("그냥 글", "https://abc", "https://a b.com", "http://"):
+            with self.assertRaises(store.StoreError, msg=bad):
+                store.add({"company": "다", "role": "백엔드", "url": bad})
+        self.assertTrue(store.add({"company": "라", "role": "백엔드", "url": "https://jobs.example.co.kr/a?b=1"}))
+
+    def test_hwpx_can_be_uploaded(self):
+        self.assertTrue(versions.upload("resume", "이력서.hwpx", "aGk="))
+
     def test_long_questions_do_not_share_a_key(self):
         head = "q" * 500
         self.assertNotEqual(essay._key({"key": head + "하나"}), essay._key({"key": head + "둘"}))

@@ -29,7 +29,7 @@ KINDS = {
 KIND_LABEL = {k: v[0] for k, v in KINDS.items()}
 LABEL_KIND = {v[0]: k for k, v in KINDS.items()}
 TAILOR = ("범용", "부분", "완전")
-DOC_EXT = {".md", ".pdf", ".docx", ".hwp", ".html", ".txt"}
+DOC_EXT = {".md", ".pdf", ".docx", ".hwp", ".hwpx", ".html", ".txt"}
 TEXT_EXT = {".md", ".txt", ".html"}
 ESSAY_SKIP = re.compile(r"샘플|가이드|개요|색인|분석|^자소서_?문항$", re.I)
 SKIP_NAME = re.compile(r"분석|전략|방향|개요|구조|체크|면접|README|가이드|컨설팅|실험|작전|로드맵|재구성|측정|소재", re.I)
@@ -110,7 +110,7 @@ def _tailored(folder: Path):
 
 
 UPLOADABLE = ("resume", "portfolio", "career")
-UPLOAD_EXT = (".pdf", ".docx", ".hwp", ".md", ".txt")
+UPLOAD_EXT = (".pdf", ".docx", ".hwp", ".hwpx", ".md", ".txt")
 UPLOAD_MAX = 20 * 1024 * 1024
 
 

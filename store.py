@@ -72,8 +72,9 @@ def _clean_url(fields: dict) -> None:
         return
     if re.match(r"(?i)[\w-]+(\.[\w-]+)+(/|\?|$)", url):
         url = "https://" + url
-    if not re.match(r"(?i)https?://", url):
-        raise StoreError(400, "링크는 http 또는 https 주소만 넣을 수 있어요")
+    host = re.match(r"(?i)https?://([^/?#\s]+)[^\s]*$", url)
+    if not host or not re.fullmatch(r"(?:[^@]*@)?(?:[\w-]+\.)+[\w-]{2,}(?::\d+)?|localhost(?::\d+)?", host.group(1)):
+        raise StoreError(400, "링크는 https://example.com 같은 주소로 적어 주세요")
     fields["url"] = url
 
 

@@ -34,7 +34,7 @@ const Docs = (() => {
 
   /* ---------- 원본 올리기와 고치기 ---------- */
   const ORIGIN = /(^|\/)마스터_(이력서|포트폴리오|경력기술서|자소서)\.(md|txt)$/;
-  const ACCEPT = ".pdf,.docx,.hwp,.md,.txt";
+  const ACCEPT = ".pdf,.docx,.hwp,.hwpx,.md,.txt";
 
   async function readText(rel) {
     const res = await fetch(/\.txt$/i.test(rel) ? `/api/docs/file?p=${encodeURIComponent(rel)}` : `/doc?p=${encodeURIComponent(rel)}`);
@@ -167,7 +167,7 @@ const Docs = (() => {
       for (const f of cand.bases) if (f.kind) (groups[f.kind] ||= { tailored: [], bases: [] }).bases.push(f);
       // 종류마다 맞춤본이 하나뿐이면 그걸 고른 채로 연다(PDF·docx 우선)
       for (const g of Object.values(groups)) {
-        const sent = g.tailored.filter((f) => [".pdf", ".docx", ".hwp"].includes(f.ext));
+        const sent = g.tailored.filter((f) => [".pdf", ".docx", ".hwp", ".hwpx"].includes(f.ext));
         const one = sent.length === 1 ? sent[0] : g.tailored.length === 1 ? g.tailored[0] : null;
         if (one) picked.add(one.path);
       }
