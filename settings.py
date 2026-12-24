@@ -25,7 +25,7 @@ import parse
 
 # json: True 면 response_format=json_object 를 보낸다(지원하지 않는 곳은 프롬프트로만 JSON 을 요구한다).
 PRESETS = {
-    "deepseek": {"label": "DeepSeek", "base_url": "https://api.deepseek.com", "model": "deepseek-chat", "json": True, "env": "DEEPSEEK_API_KEY", "note": "저렴하고 빠름", "price": [0.28, 0.42]},
+    "deepseek": {"label": "DeepSeek", "base_url": "https://api.deepseek.com", "model": "deepseek-flash", "models": ["deepseek-flash", "deepseek-v4-pro"], "json": True, "env": "DEEPSEEK_API_KEY", "note": "저렴하고 빠름", "price": [0.3, 1.2]},
     "openai": {"label": "OpenAI", "base_url": "https://api.openai.com/v1", "model": "gpt-4o-mini", "json": True, "env": "OPENAI_API_KEY", "note": "GPT 계열"},
     "anthropic": {"label": "Anthropic (Claude API)", "base_url": "https://api.anthropic.com/v1", "model": "claude-haiku-5-5", "json": False, "env": "ANTHROPIC_API_KEY", "note": "Claude 모델을 API 키로"},
     "gemini": {"label": "Google Gemini", "base_url": "https://generativelanguage.googleapis.com/v1beta/openai", "model": "gemini-2.0-flash", "json": True, "env": "GEMINI_API_KEY", "note": "무료 구간 있음"},
@@ -121,11 +121,16 @@ def load() -> dict:
         keys[preset] = old["key"]
     plain = [k for k in keys.values() if k and not k.startswith(SEALED)]
     keys = {k: r for k, v in keys.items() if (r := _reveal(v))}
-    api = {"preset": preset, "base_url": old.get("base_url") or p["base_url"], "model": old.get("model") or p["model"], "keys": keys}
+    name = old.get("model") or p["model"]
+    if preset == "deepseek" and name in ("deepseek-chat", "deepseek-reasoner"):  # 2026-07-24 에 종료하기로 한 옛 이름
+        name = p["model"]
+    api = {"preset": preset, "base_url": old.get("base_url") or p["base_url"], "model": name, "keys": keys}
     provider = d.get("provider")
     if not provider:  # 고른 적이 없고 API 키도 없으면, 설치된 Claude Code 를 바로 쓴다
         has_key = keys.get(preset) or os.environ.get(p["env"] or "", "")
         provider = "claude-code" if not has_key and shutil.which("claude") else "api"
+        if provider == "api" and not has_key and __import__("relay").url():
+            provider = "free"
     s = {"provider": provider, "autoDeep": bool(d.get("autoDeep")), "api": api}
     if plain and sys.platform == "win32":  # 예전 버전이 그대로 적어 둔 키는 처음 읽을 때 암호화한다
         try:
@@ -148,8 +153,9 @@ def public() -> dict:
         k = s["api"]["keys"].get(pid) or (os.environ.get(p["env"], "") if p["env"] else "")
         tails[pid] = {"hasKey": bool(k) or bool(p.get("nokey")), "tail": k[-4:] if k else "", "fromEnv": not s["api"]["keys"].get(pid) and bool(k)}
     presets = {pid: {k: v for k, v in p.items() if k not in ("env", "price")} for pid, p in PRESETS.items()}
-    return {"provider": s["provider"], "autoDeep": s["autoDeep"], "claudeCode": bool(shutil.which("claude")), "codex": bool(codex_path()),
-            "mcp": mcp_command(), "mcpCodex": mcp_command().replace("claude mcp add", "codex mcp add", 1), "presets": presets, "keys": tails, "api": {"preset": s["api"]["preset"], "base_url": s["api"]["base_url"], "model": s["api"]["model"]}}
+    import update
+    return {"version": update.VERSION, "store": update.from_store(), "provider": s["provider"], "autoDeep": s["autoDeep"], "claudeCode": bool(shutil.which("claude")), "codex": bool(codex_path()),
+            "mcp": mcp_command(), "free": bool(__import__("relay").url()), "mcpCodex": mcp_command().replace("claude mcp add", "codex mcp add", 1), "presets": presets, "keys": tails, "api": {"preset": s["api"]["preset"], "base_url": s["api"]["base_url"], "model": s["api"]["model"]}}
 
 
 def codex_path() -> str:
@@ -190,7 +196,7 @@ def _valid_url(u: str) -> bool:
 def save(body: dict) -> dict:
     s = load()
     prov = str(body.get("provider", s["provider"]))
-    if prov not in ("claude-code", "codex", "api", "none"):
+    if prov not in ("free", "claude-code", "codex", "api", "none"):
         raise SettingsError(400, "알 수 없는 연결 방식이에요")
     s["provider"] = prov
     if "autoDeep" in body:

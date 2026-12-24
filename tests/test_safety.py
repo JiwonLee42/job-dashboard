@@ -1,10 +1,12 @@
 import sys
+import tempfile
 import threading
 import unittest
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import intake  # noqa: E402
@@ -41,6 +43,15 @@ class Safety(unittest.TestCase):
         self.assertIn("WebFetch(domain:jobs.example.com)", intake._allowed_tools("https://jobs.example.com/1 마감"))
         for tool in ("Read", "Write", "Edit", "WebFetch"):
             self.assertNotIn(tool, intake.ALLOWED_TOOLS)
+
+    def test_analysis_skill_is_installed_but_never_overwritten(self):
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(parse, "ROOT", Path(tmp)):
+            target = Path(tmp) / ".claude" / intake.SKILL
+            intake.install_skill()
+            self.assertIn("name: job-application-intake", target.read_text(encoding="utf-8"))
+            target.write_text("내 스킬", encoding="utf-8")
+            intake.install_skill()
+            self.assertEqual(target.read_text(encoding="utf-8"), "내 스킬")
 
     def test_only_the_app_window_can_call_the_server(self):
         server = ThreadingHTTPServer(("127.0.0.1", 0), serve.Handler)

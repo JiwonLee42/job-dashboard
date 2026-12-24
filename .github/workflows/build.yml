@@ -5,7 +5,7 @@ on:
     inputs:
       version:
         description: MSIX version (x.y.z)
-        default: "1.0.9"
+        default: "1.0.10"
   push:
     tags: ["v*"]
 
@@ -43,7 +43,7 @@ jobs:
           curl -fsS http://127.0.0.1:4192/ > /dev/null
           kill $!
           git checkout -- demo
-      - run: pyinstaller --noconfirm --windowed --name job-dashboard --icon assets/icon.png --add-data "static:static" app.py
+      - run: pyinstaller --noconfirm --windowed --name job-dashboard --icon assets/icon.png --add-data "static:static" --add-data "skills:skills" app.py
       # 설치한 앱이 MCP 서버로 뜨는지 확인한다(설정 화면의 등록 명령이 실행하는 것)
       - name: mcp answers from the built app
         run: |
@@ -66,7 +66,8 @@ jobs:
           TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.version }}
         run: ./packaging/msix/pack.ps1 -Version $env:TAG.TrimStart('v') -TestInstall
       - uses: actions/upload-artifact@v4
-        if: matrix.name == 'windows'
+        # 태그 릴리스에서 게시자 값이 빠졌으면 시험용 값으로 묶인 파일이라 내놓지 않는다
+        if: matrix.name == 'windows' && (github.ref_type != 'tag' || (vars.MSIX_IDENTITY_NAME != '' && vars.MSIX_PUBLISHER != '' && vars.MSIX_PUBLISHER_NAME != ''))
         with:
           name: job-dashboard-windows-msix
           path: job-dashboard-windows.msix
@@ -84,3 +85,8 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" --generate-notes || true
           gh release upload "$GITHUB_REF_NAME" job-dashboard-${{ matrix.name }}.zip --clobber
+      # 받기 파일은 위에서 이미 올렸다. Store용 파일만 빠진 것이라 실패로 만들지 않고 알려만 준다
+      - name: msix values are set
+        if: matrix.name == 'windows' && github.ref_type == 'tag' && (vars.MSIX_IDENTITY_NAME == '' || vars.MSIX_PUBLISHER == '' || vars.MSIX_PUBLISHER_NAME == '')
+        run: |
+          echo "::warning::MSIX_IDENTITY_NAME, MSIX_PUBLISHER, MSIX_PUBLISHER_NAME 저장소 변수를 Partner Center 값으로 채우면 Store용 파일도 만들어요"

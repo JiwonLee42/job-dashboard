@@ -5,9 +5,15 @@ const App = (() => {
   const ENDPOINTS = { job: "/api/job", study: "/api/study", plan: "/api/plan", portfolio: "/api/portfolio", routine: "/api/routine", intern: "/api/intern" };
   const NAMES = { job: "공고", study: "공부 아카이브", plan: "계획 폴더", portfolio: "포트폴리오", routine: "루틴", intern: "인턴관리(업무 폴더)" };
 
-  const NO_SERVER = "서버에 연결할 수 없습니다";
+  const NO_SERVER = "앱과 연결이 끊겼어요";
   const RAW = {}; // 마지막으로 받은 응답 원문. 같으면 다시 그리지 않는다
-  let lastSync = null, syncing = false;
+  let lastSync = null, syncing = false, drawn = "";
+
+  // 파일이 그대로여도 날짜와 시각이 지나거나 마감이 넘어가면 다시 그려야 한다
+  function clock() {
+    const now = new Date(), past = state.job ? Job.postings().filter((p) => { const e = Job.deadlineEnd(p); return e && e < now; }).length : 0;
+    return `${iso(now)} ${now.getHours()} ${past}`;
+  }
 
   // 바뀌었으면 true. 안 바뀌었으면 state 를 그대로 둔다(화면이 계산해 둔 값을 지키기 위해)
   async function fetchOne(key) {
@@ -32,16 +38,18 @@ const App = (() => {
     const notice = (state.job && state.job.notice) || "";
     box.hidden = bad.length === 0 && !notice;
     if (bad.length && bad.every((k) => state.errors[k] === NO_SERVER)) {
-      box.textContent = `${NO_SERVER}. 터미널에서 serve.py 가 켜져 있는지, 주소(포트)가 맞는지 확인하세요. 켜져 있다면 동기화 버튼으로 다시 읽습니다.`;
+      box.textContent = "앱과 연결이 끊겼어요. 앱을 껐다가 다시 켜 주세요";
       return;
     }
-    box.textContent = bad.map((k) => `${NAMES[k]}를 읽지 못했습니다: ${state.errors[k]}`).join(" / ") + (bad.length ? " — 파일 형식을 확인하고 다시 읽어주세요." : notice);
+    box.textContent = bad.map((k) => `${NAMES[k]}를 읽지 못했어요`).join(" / ") + (bad.length ? ". 잠시 뒤에 동기화 버튼을 눌러 주세요" : notice);
   }
 
   function renderAll() {
     state.now = new Date();
+    drawn = clock();
     for (const p of ["job", "study", "plan", "portfolio", "intern"]) if (state[p] && Pages[p]) safe(() => Pages[p].render());
     safe(() => Focus.render());
+    safe(() => Starter.banner());
     // 화면 사이 의존이 있으니 공부·취준·계획 다음에 캘린더·홈을 그린다
     safe(() => Pages.calendar.render());
     safe(() => Pages.home.render());
@@ -69,7 +77,7 @@ const App = (() => {
         state.now = new Date();
         const changed = (await Promise.all((which ? [which] : ["job", "study", "plan", "portfolio", "routine", "intern"]).map(fetchOne))).some(Boolean);
         lastSync = new Date();
-        if (auto && !changed) return false;
+        if (auto && !changed && clock() === drawn) return false;
         delete state.errors.render;
         showErrors();
         renderAll();
@@ -116,17 +124,20 @@ const App = (() => {
   window.addEventListener("focus", autoSync);
   $("#syncBtn").addEventListener("click", () => reload());
 
-  /* ---------- 알림(마감 D-3) ---------- */
+  /* ---------- 알림(마감 D-7) ---------- */
 
   function renderBell() {
-    const groups = state.job ? Job.groups().filter((g) => g.days <= 3) : [];
+    const groups = state.job ? Job.groups().filter((g) => g.days <= 7) : [];
     const n = groups.reduce((s, g) => s + g.items.length, 0);
-    $("#bellDot").hidden = n === 0;
+    $("#bellNum").hidden = n === 0;
+    $("#bellNum").textContent = n > 9 ? "9+" : n;
+    $("#bellBtn").setAttribute("aria-label", n ? `다가오는 마감 알림 ${n}건` : "다가오는 마감 알림");
     const pop = $("#bellPop");
-    pop.replaceChildren(h("p", { class: "pop-title" }, n ? `마감이 3일 안에 있는 공고 ${n}건` : "임박한 마감이 없어요"),
+    pop.classList.toggle("none", !n);
+    pop.replaceChildren(h("p", { class: "pop-title" }, n ? `마감이 7일 안에 있는 공고 ${n}건` : "7일 안에 마감인 공고가 없어요"),
       ...groups.flatMap((g) => g.items.map((p) => h("a", { class: "pop-row", href: "#/job/ledger", onclick: (e) => { e.preventDefault(); closePops(); Job.jumpTo(p); } },
         h("span", { class: "pop-tag" }, Job.whenWord(g.days)), h("span", null, h("b", null, p.company), h("small", null, `${p.role} · ${p.deadline.time || "시각 미확인"}`))))),
-      h("a", { class: "pop-row", href: "#/job/schedule", style: "color:var(--primary-text)", onclick: closePops }, h("span"), h("span", null, "마감 일정 전체 보기")));
+      h("a", { class: "pop-row", href: "#/job/ledger", style: "color:var(--primary-text)", onclick: closePops }, h("span"), h("span", null, "마감 일정 전체 보기")));
   }
 
   /* ---------- 팝업 ---------- */
@@ -144,13 +155,21 @@ const App = (() => {
 
   /* ---------- 전체 검색 ---------- */
 
+  // 마감일은 2026-12-31, 12/31, 12월 31일 어느 모양으로 찾아도 걸린다
+  function dueWords(dl) {
+    if (dl.rolling) return "상시모집";
+    if (!dl.date) return dl.label || "";
+    const [, m, d] = dl.date.split("-").map(Number);
+    return `${dl.date} ${m}/${d} ${m}월 ${d}일`;
+  }
+
   function results(q) {
     q = q.trim().toLowerCase();
     if (!q) return Focus.commands();  // 비어 있으면 명령 목록을 보여준다
     const hit = (...xs) => xs.join(" ").toLowerCase().includes(q), out = Focus.commands().filter((c) => hit(c.title, c.sub));
-    if (state.job) for (const p of Job.postings()) if (p._stage !== Job.DROPPED && hit(p.company, p.role, p.next)) out.push({ tag: "취업", title: p.company, sub: `${p.role} · ${Job.stageLabel(p._stage)}`, go: () => Job.jumpTo(p) });
+    if (state.job) for (const p of Job.postings()) if (p._stage !== Job.DROPPED && hit(p.company, p.role, p.next, Job.stageLabel(p._stage), dueWords(p.deadline))) out.push({ tag: "취업", title: p.company, sub: `${p.role} · ${Job.stageLabel(p._stage)}`, go: () => Job.jumpTo(p) });
     // 공부·프로젝트 검색은 화면을 숨기면서 뺐다
-    return out.slice(0, 14);
+    return out; // 잘라내지 않는다. 목록은 안에서 스크롤된다
   }
 
   const input = $("#q"), pop = $("#searchPop");
@@ -163,6 +182,8 @@ const App = (() => {
   input.addEventListener("input", paintSearch);
   input.addEventListener("focus", paintSearch);
   input.addEventListener("keydown", (e) => {   // 위아래로 고르고 Enter 로 실행
+    // 검색칸이 스스로 지우면서 다시 그리지 않게 막고 닫는다
+    if (e.key === "Escape") { e.preventDefault(); input.value = ""; closePops(); input.blur(); return; }
     const rows = $$(".pop-row", pop);
     if (!rows.length || pop.hidden) return;
     const i = rows.findIndex((r) => r.classList.contains("active"));
@@ -188,7 +209,10 @@ const App = (() => {
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", paintTheme);
 
   paintTheme();
-  reload();
+  // 로딩 화면은 첫 데이터가 오면 걷는다. 너무 짧으면 번쩍여서 잠깐은 남기고, 응답이 없어도 6초 뒤에는 걷는다
+  const splash = $("#splash");
+  const hideSplash = () => { splash.classList.add("done"); setTimeout(() => splash.remove(), 400); };
+  Promise.race([Promise.all([reload(), new Promise((r) => setTimeout(r, 900))]), new Promise((r) => setTimeout(r, 6000))]).finally(hideSplash);
 
   // 새 버전이 있으면 위에 한 줄로 알린다
   fetch("/api/update").then((r) => r.json()).then((u) => {

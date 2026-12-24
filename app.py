@@ -150,6 +150,23 @@ def _free_port() -> int:
     raise OSError("빈 포트가 없어요")
 
 
+WEBVIEW2 = r"Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
+WEBVIEW2_PAGE = "https://developer.microsoft.com/microsoft-edge/webview2/"
+
+
+def _has_webview2() -> bool:
+    """윈도우 11과 최근 윈도우 10에는 들어 있다. 없으면 옛 브라우저 엔진으로 열려 화면이 깨진다."""
+    import winreg
+    for hive, base in ((winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\WOW6432Node\\"), (winreg.HKEY_LOCAL_MACHINE, "SOFTWARE\\"), (winreg.HKEY_CURRENT_USER, "Software\\")):
+        try:
+            with winreg.OpenKey(hive, base + WEBVIEW2) as key:
+                if winreg.QueryValueEx(key, "pv")[0] not in ("", "0.0.0.0"):
+                    return True
+        except OSError:
+            continue
+    return False
+
+
 def main():
     # 배포한 맥 앱의 파이썬은 빌드한 컴퓨터의 인증서 경로를 본다. 링크를 읽을 수 있게 macOS 기본 인증서를 쓴다
     if sys.platform == "darwin" and getattr(sys, "frozen", False):
@@ -172,6 +189,11 @@ def main():
         import contextlib
         with open(SUPPORT / "notify-test.log", "w", encoding="utf-8") as log, contextlib.redirect_stdout(log):
             print("sent" if notify_mac.send("마감 알림 테스트", "이 알림이 보이면 설정이 끝난 거예요") else "failed")
+        return
+    if osinfo.WINDOWS and not _has_webview2():
+        _alert("Microsoft Edge WebView2 런타임이 필요해요.\n확인을 누르면 설치 페이지를 열어요. 설치한 뒤 앱을 다시 켜 주세요.")
+        import webbrowser
+        webbrowser.open(WEBVIEW2_PAGE)
         return
     root = _root()
     data = SUPPORT / "data"

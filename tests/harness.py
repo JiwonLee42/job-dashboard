@@ -27,7 +27,8 @@ def demo_server():
              "--root", str(ws), "--plan-dir", str(tmp / "vault" / "계획" / "위클리먼슬리계획"), "--data-dir", str(tmp / "data")],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
             # 새 버전 확인은 인터넷에 나가지 않는다. 파일이 있으면 그걸 읽는다
-            env={**os.environ, "JOB_DASHBOARD_RELEASES": (tmp / "release.json").as_uri()})
+            # 무료 분석 서버도 부르지 않는다(빈 값이면 꺼진다)
+            env={**os.environ, "JOB_DASHBOARD_RELEASES": (tmp / "release.json").as_uri(), "CAREERBOARD_RELAY": ""})
         url = f"http://127.0.0.1:{port}"
         try:
             for _ in range(100):

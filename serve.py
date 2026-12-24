@@ -34,6 +34,7 @@ import edit
 import essay
 import intake
 import plain
+import relay
 import llm
 import settings
 import store
@@ -47,6 +48,7 @@ import plan
 import study
 import bank
 import alerts
+import blockify
 import blocks
 import vault
 import versions
@@ -68,7 +70,39 @@ def _job():
     return data
 
 
-GET_API = {"/api/update": lambda: update.check(), "/api/settings": settings.public, "/api/alerts": alerts.options, "/api/intake": intake.state, "/api/data": _job, "/api/job": _job, "/api/study": lambda: study.scan(), "/api/plan": lambda: plan.scan(), "/api/portfolio": lambda: portfolio.scan(), "/api/routine": lambda: routine.scan(), "/api/intern": lambda: intern.scan()}
+def _add_posting(b: dict) -> dict:
+    """공고를 등록한다. 공고에 적힌 자소서 문항은 자소서 화면에도 넣는다."""
+    fields = {k: b.get(k) for k in ("company", "role", "deadline_date", "deadline_time", "rolling", "employment", "location", "stack", "summary", "next", "url") if k in b}
+    for k in ("duties", "qualifications", "preferred", "expected_questions"):
+        if isinstance(b.get(k), list) and b[k]:
+            fields[k] = [str(x).strip()[:300] for x in b[k][:6] if str(x).strip()]
+    p = store.add(fields)
+    qs = b.get("questions")
+    if isinstance(qs, list) and qs:
+        essay.save({"key": f"q:{p['id']}", "questions": [str(q)[:essay.MAX_QUESTION] for q in qs[:essay.MAX_QUESTIONS]]})
+    return p
+
+
+def _reanalyze(b: dict) -> str:
+    """링크로 공고를 다시 읽어 업무·자격·문항을 채운다. 직접 고친 회사·직무·마감일은 건드리지 않는다."""
+    pid = str(b.get("id"))
+    p = next((x for x in store.load() if x["id"] == pid), None)
+    if p is None or not p.get("url"):
+        raise store.StoreError(400, "공고 링크가 없어서 다시 분석할 수 없어요")
+    out = relay.parse(p["url"])
+    fields = {k: out[k] for k in ("duties", "qualifications", "preferred", "expected_questions") if out.get(k)}
+    if not fields and not out.get("questions"):
+        raise store.StoreError(502, out.get("notice") or "링크에서 공고 내용을 읽지 못했어요")
+    fields.update({k: out[k] for k in ("summary", "stack", "location", "employment") if out.get(k) and not p.get(k)})
+    if fields:
+        store.update(pid, fields)
+    key = f"q:{pid}"
+    if out.get("questions") and not essay.get({"key": key}).get("questions"):  # 직접 넣은 문항은 덮어쓰지 않는다
+        essay.save({"key": key, "questions": [str(q)[:essay.MAX_QUESTION] for q in out["questions"][:essay.MAX_QUESTIONS]]})
+    return "분석 내용을 저장했어요"
+
+
+GET_API = {"/api/update": lambda: update.check(), "/api/settings": settings.public, "/api/alerts": alerts.options, "/api/free": lambda: {"left": relay.state().get("left")}, "/api/intake": lambda: {**intake.state(), **relay.state()}, "/api/data": _job, "/api/job": _job, "/api/study": lambda: study.scan(), "/api/plan": lambda: plan.scan(), "/api/portfolio": lambda: portfolio.scan(), "/api/routine": lambda: routine.scan(), "/api/intern": lambda: intern.scan()}
 
 
 # 쿼리를 받는 읽기 전용 API: 서류 버전 · 경험/문항 은행 · 누적 리포트
@@ -110,7 +144,7 @@ def _submit(b):
     """제출 완료 + 제출본 스냅샷. 파일을 하나도 고르지 않으면 기록만 남긴다."""
     files = b.get("files") or {}
     cells = None
-    if any(files.get(k) for k in ("resume", "portfolio", "essay")):
+    if any(files.get(k) for k in ("resume", "portfolio", "career", "essay")):
         snap = versions.snapshot(str(b.get("doc") or ""), files, str(b.get("tailor", "")))
         cells = [snap["resume"], snap["portfolio"], snap["tailor"]]
     elif b.get("tailor") in versions.TAILOR:
@@ -247,18 +281,25 @@ def _routine_toggle(b):
 POST_API = {
     "/api/docs/open": lambda b: versions.open_file(str(b.get("path", ""))),
     "/api/docs/save": lambda b: versions.save_text(str(b.get("path", "")), str(b.get("text", ""))),
-    "/api/docs/upload": lambda b: versions.upload(str(b.get("kind", "")), str(b.get("name", "")), str(b.get("data", ""))),
-    "/api/posting/parse": lambda b: plain.parse(str(b.get("text", ""))),
+    "/api/docs/upload": lambda b: versions.upload(str(b.get("kind", "")), str(b.get("name", "")), str(b.get("data", "")), str(b.get("label", "")), bool(b.get("auto"))),
+    "/api/versions/rename": lambda b: versions.rename_version(str(b.get("doc", "")), str(b.get("file", "")), str(b.get("name", ""))),
+    "/api/llm/models": lambda b: {"models": llm.models(str(b.get("preset", "")))},
+    "/api/posting/parse": lambda b: relay.parse(str(b.get("text", ""))),
     "/api/posting/update": lambda b: {"message": store.update(str(b["id"]), {k: b.get(k) for k in ("company", "role", "deadline_date", "deadline_time", "rolling", "url") if k in b})},
-    "/api/posting/add": lambda b: {"posting": store.add({k: b.get(k) for k in ("company", "role", "deadline_date", "deadline_time", "rolling", "employment", "location", "stack", "summary", "next", "url") if k in b})},
+    "/api/posting/add": lambda b: {"posting": _add_posting(b)},
+    "/api/posting/reanalyze": lambda b: {"message": _reanalyze(b)},
     "/api/settings/save": settings.save,
+    "/api/update/check": lambda b: update.check_now(),
     "/api/alerts/save": alerts.save, "/api/alerts/test": alerts.test,
+    "/api/process/add": lambda b: {"message": edit.add_process(str(b["id"]), str(b.get("label", "")), str(b.get("kind", "")), str(b.get("date", "")), str(b.get("time", "")), str(b.get("note", "")))},
     "/api/posting/remove": lambda b: {"message": store.remove(str(b["id"]))},
     "/api/versions/save": lambda b: versions.save_version(str(b.get("doc", "")), str(b.get("note", ""))),
     "/api/versions/restore": lambda b: versions.restore(str(b.get("doc", "")), str(b.get("file", ""))),
     "/api/status": _status, "/api/submit": _submit,
+    "/api/blockify/start": blockify.start, "/api/blockify/get": blockify.get,
     "/api/essay/get": essay.get, "/api/essay/save": essay.save, "/api/essay/start": essay.start,
     "/api/intake/start": intake.start,
+    "/api/intake/answers": intake.answers,
     "/api/intake/status": lambda b: intake.status(str(b["id"])),
     "/api/plan/toggle": _plan_toggle, "/api/plan/add": _plan_add, "/api/plan/remove": _plan_remove,
     "/api/plan/auto": _plan_auto, "/api/plan/status": _plan_status, "/api/plan/auto/hide": _plan_auto_hide, "/api/plan/new": _plan_new, "/api/study/today": _study_today, "/api/study/topic": _study_topic,
@@ -270,6 +311,12 @@ POST_API = {
     "/api/intern/log": _intern_log,
     "/api/routine/add": _routine_add, "/api/routine/remove": _routine_remove, "/api/routine/toggle": _routine_toggle,
 }
+
+
+def _hide(exc: Exception) -> str:
+    """원인은 로그에 남기고, 화면에는 경로 없는 안내만 보낸다."""
+    print(f"{type(exc).__name__}: {exc}", file=sys.stderr)
+    return "처리하지 못했어요. 앱을 껐다가 다시 켜 주세요"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -320,7 +367,7 @@ class Handler(BaseHTTPRequestHandler):
             try:
                 return self._json(200, GET_API[url.path]())
             except Exception as exc:  # 원본이 깨졌을 때 화면에서 원인을 볼 수 있게 한다. 한 영역의 오류가 다른 화면을 막지 않는다
-                return self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
+                return self._json(500, {"error": _hide(exc)})
 
         if url.path in QUERY_API:
             try:
@@ -329,7 +376,7 @@ class Handler(BaseHTTPRequestHandler):
             except (versions.VersionError, posting.PostingError, plain.PlainError) as exc:
                 return self._json(exc.status, {"error": str(exc)})
             except Exception as exc:
-                return self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
+                return self._json(500, {"error": _hide(exc)})
 
         if url.path == "/api/docs/file":
             try:
@@ -346,7 +393,7 @@ class Handler(BaseHTTPRequestHandler):
             except posting.PostingError as exc:
                 return self._json(exc.status, {"error": str(exc)})
             except Exception as exc:
-                return self._json(500, {"error": f"{type(exc).__name__}: {exc}"})
+                return self._json(500, {"error": _hide(exc)})
 
         if url.path == "/doc":
             q = parse_qs(url.query)
@@ -391,7 +438,7 @@ class Handler(BaseHTTPRequestHandler):
             result = route(body)
         except (ValueError, KeyError, TypeError):
             return self._json(400, {"ok": False, "error": "요청 형식이 올바르지 않습니다"})
-        except (alerts.AlertError, edit.EditError, plan.PlanError, routine.RoutineError, intake.IntakeError, essay.EssayError, versions.VersionError, settings.SettingsError, store.StoreError, llm.LLMError, plain.PlainError) as exc:
+        except (alerts.AlertError, edit.EditError, plan.PlanError, routine.RoutineError, intake.IntakeError, essay.EssayError, blockify.BlockifyError, versions.VersionError, settings.SettingsError, store.StoreError, llm.LLMError, plain.PlainError) as exc:
             return self._json(exc.status, {"ok": False, "error": str(exc)})
         except OSError as exc:
             return self._json(500, {"ok": False, "error": f"파일을 쓰지 못했습니다: {exc}"})

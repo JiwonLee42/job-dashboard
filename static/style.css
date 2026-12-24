@@ -166,7 +166,7 @@ img { max-width: 100%; }
 .gsearch:focus-within { border-color: var(--primary); background: var(--surface); }
 .gsearch input { flex: 1; min-width: 0; border: 0; background: transparent; outline: 0; font: inherit; font-size: 16px; color: var(--text); }
 .gsearch input::placeholder { color: var(--subtle); }
-.gsearch input::-webkit-search-cancel-button { display: none; }
+.gsearch input::-webkit-search-cancel-button { cursor: pointer; }
 .gsearch img { width: 26px; height: 26px; }
 :root[data-theme="dark"] .gsearch img, :root[data-theme="dark"] .bell img:not(.bell-dot) { filter: brightness(0) invert(0.8); }
 @media (prefers-color-scheme: dark) { :root:not([data-theme]) .gsearch img, :root:not([data-theme]) .bell img:not(.bell-dot) { filter: brightness(0) invert(0.8); } }
@@ -1212,3 +1212,7 @@ body.pd-open { overflow: hidden; }
   .bk-e summary .bk-n:nth-of-type(n+3) { display: none; }
   .bk-uses { padding-left: 0; }
 }
+
+/* 분석 뒤 질문 창 */
+.ask-picks { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.dlg .fld label { display: flex; flex-direction: column; gap: 6px; }

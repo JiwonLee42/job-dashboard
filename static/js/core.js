@@ -91,6 +91,7 @@ function toast(message, { error = false, undo = null, actions = [] } = {}) {
     document.body.append(el);
   }
   el.className = `toast${error ? " error" : ""}`;
+  delete el.dataset.mood;
   el.replaceChildren(...[
     h("span", { class: "toast-msg" }, message),
     ...actions.map((a) => h("button", { type: "button", class: "toast-undo", onclick: () => { hideToast(); a.onclick(); } }, a.label)),
@@ -142,7 +143,7 @@ const TITLES = { home: "오늘의 공부", job: "취업", study: "공부", calen
 const LEGACY_JOB_ANCHORS = ["top", "schedule", "todo", "process", "ledger", "log"]; // 예전 #log 같은 주소는 취준 화면의 해당 위치로
 
 // 취업만 남기고 숨긴 화면. 코드는 남겨 두었으니 이 목록에서 빼면 다시 보인다.
-const HIDDEN_ROUTES = ["home", "study", "calendar", "plan", "portfolio", "intern"];
+const HIDDEN_ROUTES = ["home", "study", "plan", "portfolio", "intern"];
 
 let currentRoute = null;
 let lastHash = null;
@@ -167,11 +168,11 @@ function applyRoute() {
   $$(".page").forEach((p) => { p.hidden = p.dataset.page !== route; });
   $$(".nav-item").forEach((a) => { const on = a.dataset.route === route && (!a.dataset.jobtab || typeof Job === "undefined" || a.dataset.jobtab === Job.tab()); a.classList.toggle("active", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current"); });
   $("#pageTitle").textContent = TITLES[route];
-  document.title = `${route === "home" ? "홈" : TITLES[route]} · 커리어보드`;
+  document.title = "커리어보드";
   document.body.classList.remove("nav-open");
   $("#menuBtn").setAttribute("aria-expanded", "false");
   if (Pages[route] && Pages[route].show) Pages[route].show(changed);
-  const JOB_TABS = ["now", "posts", "docs", "report"];
+  const JOB_TABS = ["now", "posts", "docs", "essay", "report"];
   if (route === "job" && JOB_TABS.includes(anchor)) {
     if (changed || hashChanged) { Job.setTab(anchor); window.scrollTo({ top: 0, behavior: "auto" }); }
   } else if (anchor) {

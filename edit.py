@@ -18,7 +18,7 @@ import re
 import shutil
 import threading
 import time
-from datetime import date
+from datetime import date, datetime
 from pathlib import Path
 
 import parse
@@ -54,7 +54,7 @@ class EditError(Exception):
 # ---------- 표 줄 다루기 ----------
 
 def _protect(line: str) -> str:
-    return re.sub(r"\[\[([^\]|]*)\|([^\]]*)\]\]", "[[\\1│\\2]]", line)
+    return re.sub(r"\[\[([^\]|]*)\|([^\]]*)\]\]", "[[\\1│\\2]]", line).replace("\\|", "\0")
 
 
 def _split(body: str):
@@ -63,7 +63,7 @@ def _split(body: str):
 
 
 def _join(parts) -> str:
-    return "|".join(parts).replace("│", "|")
+    return "|".join(parts).replace("│", "|").replace("\0", "\\|")
 
 
 def _body_eol(line: str):
@@ -266,6 +266,35 @@ def ensure_process_section() -> bool:
         lines[idx:idx] = PROCESS_SECTION.splitlines(keepends=True)
         _write(text, lines)
         return True
+
+
+def add_process(post_id: str, label: str, kind: str, day: str, at: str = "", note: str = "") -> str:
+    """‘전형 일정’ 표에 다음 전형 한 줄을 넣는다. 표에 있는 공고는 표의 이름을, 앱에만 있는 공고는 받은 이름을 쓴다."""
+    clean = lambda s: " ".join(str(s or "").replace("|", "/").split())[:80]
+    kind, note = clean(kind), clean(note)
+    if not kind:
+        raise EditError(400, "어떤 전형인지 적어 주세요")
+    try:
+        datetime.strptime(f"{day} {at or '00:00'}", "%Y-%m-%d %H:%M")
+    except (TypeError, ValueError):
+        raise EditError(400, "날짜를 골라 주세요")
+    ensure_process_section()  # 안에서 잠그므로 바깥에서 먼저 부른다
+    with LOCK:
+        text, lines = _read()
+        i = None if post_id.startswith("db:") else _find_row(lines, post_id)
+        label = parse.clean(_cell(lines[i], 0)) if i is not None else clean(label)
+        if not label:
+            raise EditError(404, "공고를 찾지 못했어요")
+        start, end = _locate(lines, "전형 일정")
+        last = max((j for j in range(start, end) if lines[j].lstrip().startswith("|")), default=None)
+        if last is None:
+            raise EditError(500, "대시보드.md에서 ‘전형 일정’ 표를 찾지 못했어요")
+        body, eol = _body_eol(lines[last])
+        eol = eol or "\n"
+        lines[last] = body + eol
+        lines.insert(last + 1, f"| {day}{' ' + at if at else ''} | {label} | {kind} | {note or '-'} |{eol}")
+        _write(text, lines)
+    return "전형 일정을 넣었어요"
 
 
 def undoable_ids() -> list:

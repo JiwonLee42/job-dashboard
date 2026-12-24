@@ -68,8 +68,8 @@ def table(body: str):
         line = line.strip()
         if not line.startswith("|"):
             continue
-        line = re.sub(r"\[\[([^\]|]*)\|([^\]]*)\]\]", r"[[\1│\2]]", line)
-        cells = [c.strip().replace("│", "|") for c in line.strip("|").split("|")]
+        line = re.sub(r"\[\[([^\]|]*)\|([^\]]*)\]\]", r"[[\1│\2]]", line).replace("\\|", "\0")  # \| 는 칸 구분이 아니라 글자다
+        cells = [c.strip().replace("│", "|").replace("\0", "|") for c in line.strip("|").split("|")]
         if all(re.fullmatch(r":?-{2,}:?", c) or c == "" for c in cells):
             continue
         rows.append(cells)
@@ -156,6 +156,14 @@ def parse_deadline(cell: str, year: int, today_month: int):
     }
 
 
+def real_date(y, month, day, hh=None, mm=None) -> bool:
+    try:
+        datetime(y, month, day, int(hh or 0), int(mm or 0))
+        return True
+    except ValueError:
+        return False
+
+
 def parse_event_when(cell: str, year: int, today_month: int):
     """전형 일정 날짜 칸 → {date, time, range}. 2026-09-25 14:00 / 09-25 14:00 / 9/25 / 09-25 ~ 09-27 등. 못 읽으면 None."""
     text = clean(cell)
@@ -164,6 +172,8 @@ def parse_event_when(cell: str, year: int, today_month: int):
         return None
     month, day = int(m.group(2)), int(m.group(3))
     y = int(m.group(1)) if m.group(1) else (year + 1 if month < today_month - 6 else year)
+    if not real_date(y, month, day, m.group(4), m.group(5)):
+        return None
     return {
         "date": f"{y:04d}-{month:02d}-{day:02d}",
         "time": f"{int(m.group(4)):02d}:{m.group(5)}" if m.group(4) else None,
@@ -297,7 +307,7 @@ def todo_item(raw: str, done: bool, posts, year: int) -> dict:
         head, _, rest = raw.partition(" — ")
     head_c, detail = clean(head), clean(rest)
     dm = re.search(r"(\d{1,2})-(\d{1,2})", head_c)
-    date_iso = f"{year}-{int(dm.group(1)):02d}-{int(dm.group(2)):02d}" if dm else None
+    date_iso = f"{year}-{int(dm.group(1)):02d}-{int(dm.group(2)):02d}" if dm and real_date(year, int(dm.group(1)), int(dm.group(2))) else None
     tm = re.search(r"\b(\d{1,2}:\d{2})", re.sub(r"\((?:공식 )?마감[^)]*\)", "", head_c))
     official = re.search(r"공식 마감 ([^,)]+)", head_c)
     # 회사: 공고 표에 있는 회사 이름이 들어 있으면 가장 긴 것을 고른다
@@ -333,6 +343,7 @@ def outcome(p) -> dict:
     logs = p.get("_log", [])
     texts = [p.get("submit", ""), p.get("next", "")] + [e["event"] + " " + e["next"] for e in logs]
     blob = re.sub(r"합격자?\s*(발표|여부)", "발표", " ".join(texts).replace("서류 합격", "서류합격"))
+    blob = re.sub(r"서류[^,()]*통과\s*(시|하면|여부|발표)", "", blob)  # 아직 통과하지 않은 말
     final = "최종합격" in blob
     passed = (final or "서류합격" in blob or p.get("submitState") == "passed"
               or bool(re.search(r"서류[^,()]*통과", blob)))
@@ -361,7 +372,8 @@ def rate_row(label: str, outs) -> dict:
 
 def result_stats(items) -> dict:
     """제출 → 서류 결과 → 최종합격 통과율. 결과가 나온 건만 분모로 쓴다(대기 중은 따로 센다)."""
-    outs = [outcome(p) for p in items if p.get("submitState") not in ("dropped", "skipped")]
+    counted = [p for p in items if p.get("submitState") not in ("dropped", "skipped")]
+    outs = [outcome(p) for p in counted]
     tailor = [rate_row(t, [o for o in outs if o["tailor"] == t]) for t in ("범용", "부분", "완전")]
     tailor.append(rate_row("기록 없음", [o for o in outs if o["tailor"] is None]))
     fit, prev = [], 1000
@@ -369,7 +381,10 @@ def result_stats(items) -> dict:
         fit.append(rate_row(label, [o for o in outs if o["fit"] is not None and low <= o["fit"] < prev]))
         prev = low
     fit.append(rate_row("점수 없음", [o for o in outs if o["fit"] is None]))
-    return {"total": rate_row("전체", outs), "byTailor": tailor, "byFit": fit}
+    total = rate_row("전체", outs)
+    # 서류는 통과했지만 뒤 전형에서 떨어진 건. 서류 통과 수와 합격 수가 다른 이유를 화면에 적는다
+    total["later"] = sum(o["doc"] == "passed" for p, o in zip(counted, outs) if p.get("submitState") == "rejected")
+    return {"total": total, "byTailor": tailor, "byFit": fit}
 
 
 def build() -> dict:
@@ -477,11 +492,27 @@ def build() -> dict:
         saved = store.load()
     except store.StoreError as e:  # md 공고는 계속 보여 주고, 화면 위에 알린다
         saved, notice = [], str(e)
+    # 이름이 똑같을 때만 같은 공고로 본다. 앞부분만 비교하면 카카오와 카카오뱅크처럼 다른 회사의 공고가 사라진다
+    known = {p["key"] for p in posts.items}
     for sp in saved:
-        if posts.find(f"{sp['company']} / {sp['role']}") is None:
+        if norm(f"{sp['company']} / {sp['role']}") not in known:
             posts.items.append(store.as_posting(sp))
 
     attach_urls(posts.items, load_job_urls())
+
+    # 날짜 없는 공고는 두지 않는다: 상시모집이거나 마감을 모르면 올해 12월 31일로 둔다
+    year_end = f"{datetime.now().year}-12-31"
+    for p in posts.items:
+        d = p["deadline"]
+        if d.get("kind") != "fixed" or not d.get("date"):
+            p["deadline"] = {"kind": "fixed", "date": year_end, "time": None, "unconfirmed": False, "long": True, "rolling": d.get("kind") == "rolling"}
+
+    # 앱에 저장한 공고의 전형 일정도 그 공고와 잇는다
+    for e in process:
+        if e["id"] is None:
+            p = posts.find(e["label"])
+            if p:
+                e.update(id=p["key"], company=p["company"], role=p["role"])
 
     # 상단 요약
     header = re.search(r"\*\*지금 할 일:\*\*\s*([^\n]+)", text)
@@ -508,6 +539,10 @@ def build() -> dict:
                 target["loggedOn"] = dm.group(1)
             if target is not None:
                 target.setdefault("_log", []).append(entry)
+    # 서류 합격 기록이 있는데 제출 상태로 남은 공고는 합격 단계로 본다. 모든 화면의 숫자가 이 상태를 쓴다
+    for p in posts.items:
+        if p.get("submitState") == "submitted" and outcome(p)["doc"] == "passed":
+            p["submitState"] = "passed"
     results = result_stats(posts.items)
     items = []
     for p in posts.items:

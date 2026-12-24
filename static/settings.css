@@ -1,5 +1,5 @@
 /* 설정 창: 왼쪽 메뉴, 오른쪽은 줄 단위 묶음. essay.css 뒤에 읽는다. */
-.dlg.dlg-prefs { width: min(760px, calc(100vw - 32px)); height: min(560px, calc(100dvh - 40px)); max-width: none; max-height: none; padding: 0; overflow: hidden; border: 1px solid var(--edge); border-radius: 18px; background: light-dark(#f4f9fc, #101b25); color: var(--text); box-shadow: 0 30px 80px -30px rgba(5, 40, 75, .5); }
+.dlg.dlg-prefs { width: min(760px, calc(100vw - 32px)); height: auto; max-width: none; max-height: min(600px, calc(100dvh - 40px)); padding: 0; overflow: hidden; border: 1px solid var(--edge); border-radius: 18px; background: light-dark(#f4f9fc, #101b25); color: var(--text); box-shadow: 0 30px 80px -30px rgba(5, 40, 75, .5); }
 .dlg.dlg-prefs[open] { display: grid; grid-template-columns: 184px minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .dlg.dlg-prefs::backdrop { background: rgba(6, 34, 58, .3); }
 .dlg-prefs [hidden] { display: none !important; }
@@ -47,3 +47,7 @@
 .pf-foot .btn { flex: none; }
 @media (prefers-reduced-motion: reduce) { .pf-switch::after { transition: none; } }
 @media (max-width: 620px) { .pf-input { width: 180px; } }
+
+.pf-foot .btn-primary:disabled { background: var(--fill); border-color: transparent; color: var(--muted); cursor: default; }
+
+.pf-input[hidden], .pf-select[hidden] { display: none; }

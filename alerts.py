@@ -58,7 +58,7 @@ def due(postings: list, today: date, days: int) -> list:
     out = []
     for p in postings:
         d = p.get("deadline") or {}
-        if d.get("kind") != "fixed" or not d.get("date"):
+        if d.get("kind") != "fixed" or not d.get("date") or d.get("long"):  # 날짜 없는 공고의 12/31 은 알리지 않는다
             continue
         if p.get("submitState") == "submitted" or any(w in (p.get("submit") or "") for w in DONE_WORDS):
             continue

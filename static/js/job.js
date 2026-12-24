@@ -22,6 +22,9 @@ const Job = (() => {
 
   const S = { filter: "all", range: "all", undoable: new Set(), tab: localStorage.getItem("jobTab") || "now", view: localStorage.getItem("boardView") || "board" }; // 칸반이 기본. 예전 선택(ledgerView)은 따르지 않는다
   const data = () => state.job;
+  // 표는 지원할 곳과 제출한 곳 두 탭으로 나눈다
+  const SENT = ["submitted", "passed", "rejected"];
+  const sideOf = (stage) => (SENT.includes(stage) ? "sent" : "open");
 
   /* ---------- 계산 ---------- */
 
@@ -69,7 +72,7 @@ const Job = (() => {
     for (const p of posts()) {
       if (p._stage !== "todo" && p._stage !== "drafting") continue;
       const end = deadlineEnd(p);
-      if (!end || end < state.now) continue;
+      if (!end || end < state.now || p.deadline.long) continue;
       (by.get(p.deadline.date) || by.set(p.deadline.date, []).get(p.deadline.date)).push(p);
     }
     return [...by.entries()].sort(([a], [b]) => (a < b ? -1 : 1)).map(([date, items]) => {
@@ -109,7 +112,7 @@ const Job = (() => {
     $("#stats").replaceChildren(
       tile({
         color: "pink", value: urgent, unit: "건", label: "마감 D-3 이내",
-        delta: soonest && groups[0].days <= 3 ? `가장 빠른 마감 ${remaining(deadlineEnd(soonest) - state.now)} 뒤` : "임박한 마감이 없습니다",
+        delta: soonest && groups[0].days <= 3 ? `가장 빠른 마감 ${remaining(deadlineEnd(soonest) - state.now)} 뒤` : "3일 안에는 마감이 없어요",
         onclick: () => go("schedule"),
       }),
       tile({ color: "orange", value: active, unit: "건", label: "지원 가능", delta: `착수 전 ${c("todo")}건, 진행 중 ${c("drafting")}건`, onclick: () => filterAndGo("active") }),
@@ -117,71 +120,49 @@ const Job = (() => {
       tile({ color: "purple", value: c("lapsed"), unit: "건", label: "제출 여부 확인 필요", delta: c("lapsed") ? "마감이 지났고 제출 기록이 없음" : "확인할 공고가 없습니다", onclick: () => filterAndGo("lapsed") }));
   }
 
-  function renderSchedule(groups) {
-    const sub = $("#scheduleSub"), wrap = $("#rulerWrap"), empty = $("#scheduleEmpty"), hint = $("#rangeHint");
-    hint.hidden = true;
-    empty.hidden = true;
-    if (!groups.length && !undatedPosts().length) {
-      sub.textContent = "예정된 마감이 없습니다";
-      wrap.hidden = true;
-      empty.hidden = false;
-      empty.textContent = posts().length ? "상시채용과 마감 지난 공고는 목록에 있어요" : "공고를 넣으면 마감일이 여기에 보여요";
-      return;
-    }
-    if (!groups.length) { sub.textContent = ""; wrap.hidden = false; renderAgenda([]); return; }
-    const first = groups[0];
-    const when = first.days <= 1 ? whenWord(first.days) : `${first.date.getMonth() + 1}월 ${first.date.getDate()}일(${WEEKDAY[first.date.getDay()]})`;
-    const soonest = first.items[0];
-    const bits = [h("b", null, `${first.items.length}건이 ${when} 마감`)];
-    if (first.days <= 1) {
-      const end = deadlineEnd(soonest);
-      bits.push(`. 가장 먼저 닫히는 곳은 ${soonest.company} ${soonest.deadline.time || "23:59"}${soonest.deadline.time ? "" : "(시각 미확인)"}, ${remaining(end - state.now)} 남았습니다.`);
-    }
-    sub.replaceChildren(...bits);
+  // 상시모집이거나 한 달 넘게 남은 공고는 주간 목록 대신 아래에 따로 모은다
+  const isLong = (p) => p.deadline.long || (p.deadline.kind === "fixed" && dayDiff(parseDate(p.deadline.date), state.now) > 30);
 
-    const limit = S.range === "all" ? Infinity : Number(S.range);
-    const visible = groups.filter((g) => g.days < limit);
-    const hiddenGroups = groups.filter((g) => g.days >= limit);
-    if (hiddenGroups.length) {
-      const n = hiddenGroups.reduce((s, g) => s + g.items.length, 0);
-      hint.hidden = false;
-      hint.textContent = `표시 범위 밖에 마감 ${n}건이 더 있습니다. 가장 가까운 것은 ${mdw(hiddenGroups[0].date)}입니다. “전체”로 바꾸면 모두 볼 수 있습니다.`;
+  const longList = (list) => (list.length ? h("section", { class: "wk-rest" },
+    h("h3", null, "상시모집, 마감기한이 긴 공고", h("small", null, `${list.length}건`)),
+    h("ul", null, ...list.map((p) => h("li", null, h("button", { type: "button", class: "wk-ev", onclick: () => Detail.open(p) }, h("b", null, p.company), h("small", null, p.role || "직무 미정")))))) : "");
+
+  function renderSchedule(all) {
+    const next = all.find((g) => g.items.some((p) => !isLong(p)));
+    const sub = $("#scheduleSub");
+    $("#rangeHint").hidden = true;
+    $("#scheduleEmpty").hidden = true;
+    $("#rulerWrap").hidden = false;
+    if (!next) sub.textContent = posts().length ? "다가오는 마감이 없어요" : "공고를 넣으면 마감일이 여기에 보여요";
+    else {
+      const when = next.days <= 1 ? whenWord(next.days) : `${next.date.getMonth() + 1}월 ${next.date.getDate()}일(${WEEKDAY[next.date.getDay()]})`;
+      sub.replaceChildren(h("b", null, `${next.items.length}건이 ${when} 마감`));
     }
-    wrap.hidden = visible.length === 0;
-    if (!visible.length) {
-      empty.hidden = false;
-      empty.textContent = "선택한 범위 안에는 마감이 없습니다.";
-      return;
-    }
-    renderAgenda(visible);
+    renderWeek();
   }
 
-  const undatedPosts = () => posts().filter((p) => (p._stage === "todo" || p._stage === "drafting") && !deadlineEnd(p));
-  const agendaItem = (p, meta, chip) => h("li", null, h("button", { type: "button", class: "ag-item", "data-id": p.id, onclick: () => Focus.select(p, true) },
-    h("span", { class: "ag-who" }, h("b", null, p.company), h("small", null, p.role || "직무 미정")),
-    h("span", { class: "ag-meta" }, ...meta.map((m) => h("small", null, m))), chip));
+  const undatedPosts = () => posts().filter((p) => (p._stage === "todo" || p._stage === "drafting") && (!deadlineEnd(p) || (isLong(p) && deadlineEnd(p) > state.now)));
 
-  /* 마감 일정: 주 단위로 묶은 날짜순 목록 */
-  function renderAgenda(groups) {
-    const today0 = startOfDay(state.now);
-    const monday = addDays(today0, -((today0.getDay() + 6) % 7));
-    const weekOf = (d) => Math.floor(dayDiff(d, monday) / 7);
-    const weekName = (n) => (n === 0 ? "이번 주" : n === 1 ? "다음 주" : "그 뒤");
-    const weeks = new Map();
-    for (const g of groups) {
-      const name = weekName(weekOf(g.date));
-      (weeks.get(name) || weeks.set(name, []).get(name)).push(g);
-    }
-    $("#cols").replaceChildren(...[...weeks].map(([name, list]) => h("section", { class: "ag-week" },
-      h("h3", null, name, h("small", null, `${list.reduce((n, g) => n + g.items.length, 0)}건`)),
-      ...list.map((g) => h("div", { class: `ag-day${g.days === 0 ? " today" : ""}` },
-        h("div", { class: "ag-date" }, h("b", null, `${g.date.getMonth() + 1}.${g.date.getDate()}`), h("small", null, `${WEEKDAY[g.date.getDay()]}요일`)),
-        h("ul", null, ...g.items.map((p) => agendaItem(p, [`${p.deadline.time || "시각 미확인"}까지`, p.essay ? `자소서 ${p.essay}` : "자소서 확인 필요"],
-          h("span", { class: `dchip ${urgency(g.days).cls}` }, g.days === 0 ? "오늘" : `D-${g.days}`)))))))));
+  /* 메인의 마감 일정: 월요일부터 7칸. 자세히는 캘린더에서 본다 */
+  let weekShift = 0;
+  function renderWeek() {
+    const start = addDays(mondayOf(state.now), weekShift * 7), end = addDays(start, 6), map = Cal.eventsByDay(), today = todayIso();
+    const move = (n) => { weekShift = n; renderWeek(); };
+    const nav = h("div", { class: "wk-nav" },
+      h("button", { type: "button", class: "icon-btn", "aria-label": "이전 주", onclick: () => move(weekShift - 1) }, icon("chev-l")),
+      h("b", null, `${md(start)} – ${md(end)}`),
+      h("button", { type: "button", class: "icon-btn", "aria-label": "다음 주", onclick: () => move(weekShift + 1) }, icon("chev-r")),
+      weekShift ? h("button", { type: "button", class: "btn-sm", onclick: () => move(0) }, "이번 주") : null,
+      h("button", { type: "button", class: "btn-sm wk-more", onclick: () => { Cal.focus(weekShift ? iso(start) : today); location.hash = "#/calendar"; } }, "상세보기"));
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const d = addDays(start, i), k = iso(d), evs = (map.get(k) || []).filter((e) => e.kind === "deadline" || e.kind === "process");
+      return h("section", { class: ["wk-day", k === today && "today", k < today && "past", !evs.length && "none"].filter(Boolean).join(" "), "aria-label": `${mdw(d)} 일정 ${evs.length}건` },
+        h("h3", null, h("small", null, WEEKDAY_MON[i]), h("b", null, d.getDate())),
+        ...evs.map((e) => h("button", { type: "button", class: `wk-ev k-${e.kind}${e.p && e.p._stage === "submitted" ? " sent" : ""}`, title: `${e.title} ${e.sub}`, onclick: () => (e.p ? Detail.open(e.p) : e.onclick()) },
+          h("b", null, e.p ? e.p.company : e.title), h("small", null, e.sub))));
+    });
     const rest = undatedPosts();
-    if (!weeks.size && rest.length) $("#cols").append(h("p", { class: "empty-note" }, "다가오는 마감이 없어요"));
-    if (rest.length) $("#cols").append(h("section", { class: "ag-week" }, h("h3", null, "날짜 없음", h("small", null, `${rest.length}건`)),
-      h("div", { class: "ag-day" }, h("div", { class: "ag-date" }), h("ul", null, ...rest.map((p) => agendaItem(p, [], h("span", { class: "dchip" }, p.deadline.kind === "rolling" ? "상시" : "미정")))))));
+    $("#cols").replaceChildren(nav, h("div", { class: "wk" }, ...days), longList(rest));
   }
 
 
@@ -212,7 +193,7 @@ const Job = (() => {
     const fold = (label, items) => (items.length ? h("li", { class: "td-fold" }, h("details", null, h("summary", null, `${label} ${items.length}건`), h("ul", { class: "feed td-list" }, ...items.map(todoRow)))) : null);
     list.classList.add("td-list");
     list.replaceChildren(...open.map(todoRow), ...[fold("날짜 지난 항목", past), fold("완료", done)].filter(Boolean));
-    if (!todo.length) list.append(h("li", { class: "td-empty" }, "대시보드.md의 ‘지금 할 일’이 비어 있습니다."));
+    if (!todo.length) list.append(h("li", { class: "td-empty" }, "지금 할 일이 비어 있어요"));
     else if (!open.length) list.prepend(h("li", { class: "td-empty" }, "다가오는 할 일이 없습니다. 지난 항목은 아래에 접혀 있어요."));
   }
 
@@ -245,7 +226,7 @@ const Job = (() => {
     const steps = [
       ["찾은 공고", n],
       ["제출", t.applied],
-      ["결과 나옴", t.passed + t.rejected],
+      ["결과 발표", t.passed + t.rejected],
       ["서류 통과", t.passed],
     ];
     $("#funnel").replaceChildren(...steps.map(([label, v]) => {
@@ -314,11 +295,11 @@ const Job = (() => {
 
   function renderProcess() {
     const all = data().process || [], upcoming = all.filter((e) => !isPastEvent(e)), past = all.filter(isPastEvent).reverse();
-    $("#processSub").textContent = all.length ? `앞으로 ${upcoming.length}건` : "잡힌 면접과 시험이 여기에 보여요";
+    $("#processSub").textContent = upcoming.length ? `앞으로 ${upcoming.length}건` : "예정된 전형이 없어요";
+    $("#process").hidden = !all.length;
     $("#processList").replaceChildren(...upcoming.map(processRow));
     const empty = $("#processEmpty");
-    empty.hidden = upcoming.length > 0;
-    if (!upcoming.length) empty.replaceChildren(all.length ? "예정된 전형이 없어요" : "등록된 전형 일정이 없어요");
+    empty.hidden = true;
     $("#processPast").hidden = past.length === 0;
     $("#processPastN").textContent = past.length ? `${past.length}건` : "";
     $("#processPastList").replaceChildren(...past.map(processRow));
@@ -352,6 +333,7 @@ const Job = (() => {
         h("small", null, [p.loggedOn ? `${md(parseDate(p.loggedOn))} 마감분` : "", st === "submitted" ? "결과 대기" : ""].filter(Boolean).join(" · ")));
     }
     const dl = p.deadline;
+    if (dl.long) return h("div", { class: "when" }, dl.rolling ? "상시모집" : "마감 미정");
     if (dl.kind === "rolling") return h("div", { class: "when" }, "상시채용", h("small", null, dl.label && dl.label !== "상시채용" ? dl.label : "고정 마감 없음"));
     if (dl.kind !== "fixed") return h("div", { class: "when unknown", title: dl.label || "원문 확인 필요" }, "미정");
     const end = deadlineEnd(p), d = parseDate(dl.date), days = dayDiff(d, state.now);
@@ -383,6 +365,12 @@ const Job = (() => {
 
   // 한 줄 어디를 눌러도 상세가 열린다. 문서 링크는 상세 안에 있다.
   const PREP = { "공고·직무 분석": "분석", "포트폴리오": "포폴" };
+  function steps(p) {
+    const list = (p.log || []).map((e) => ({ date: String(e.date).slice(0, 10), event: String(e.event).replace(/\s*\((사용자 확인|마감 기준)[^)]*\)/g, "") }))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    return h("ol", { class: "lg-steps" }, ...list.map((s) => h("li", { class: /탈락/.test(s.event) ? "bad" : /합격/.test(s.event) ? "good" : "" }, h("small", null, s.date.slice(5).replace("-", ".")), s.event)));
+  }
+
   function row(p, i) {
     const st = STAGES.find((s) => s.id === p._stage) || { color: "var(--st-skipped)", label: "제외됨" };
     return h("div", { class: `tr body${p._stage === DROPPED ? " is-dropped" : ""}`, id: `p-${i}`, role: "row",
@@ -391,8 +379,15 @@ const Job = (() => {
         h("div", null, h("button", { type: "button", class: "who-open", title: "공고 상세 보기", onclick: () => Detail.open(p) }, p.company), p.priority && h("span", { class: "tag", title: "우선순위 높음" }, "우선"), h("span", { class: "role", title: p.role }, p.role))),
       h("div", { class: "due", role: "cell" }, whenCell(p), nextProcessNote(p)),
       h("div", { class: "doc", role: "cell" },
-        h("div", { class: "prep" }, ...prepSteps(p).map((s) => h("span", { class: `pr ${s.state}`, title: s.title }, PREP[s.label] || s.label)))),
+        SENT.includes(p._stage) ? steps(p) : h("div", { class: "prep" }, ...prepSteps(p).map((s) => h("span", { class: `pr ${s.state}`, title: s.title }, PREP[s.label] || s.label)))),
       h("div", { class: "act", role: "cell" }, actionButton(p)));
+  }
+
+  // 리포트의 서류 통과 수와 같은 말로 보여 준다. 통과 뒤 떨어진 건도 통과에 들어간다
+  function passNote() {
+    const r = data()?.results?.total;
+    if (!r || !(r.passed + r.rejected)) return "";
+    return `서류 통과 ${r.passed}${r.later ? `, 그중 ${r.later}건 뒤 탈락` : ""}`;
   }
 
   function renderLedger() {
@@ -404,8 +399,8 @@ const Job = (() => {
     const boxes = [
       { id: "prep", label: "진행 중", n: counts.todo + counts.drafting, note: "" },
       ...(counts.lapsed ? [{ id: "lapsed", label: "마감 지남", n: counts.lapsed, note: "" }] : []),
-      { id: "submitted", label: "제출", n: counts.submitted, note: counts.submitted ? "결과 대기" : "" },
-      { id: "result", label: "결과", n: counts.passed + counts.rejected, note: counts.passed + counts.rejected ? `합격 ${counts.passed} · 탈락 ${counts.rejected}` : "" },
+      { id: "submitted", label: "결과 대기", n: counts.submitted, note: counts.submitted ? "제출 완료" : "" },
+      { id: "result", label: "결과", n: counts.passed + counts.rejected, note: passNote() },
     ];
     $("#filters").replaceChildren(...boxes.map((c) =>
       h("button", { type: "button", class: "ft", "aria-pressed": String(S.filter === c.id), onclick: () => setFilter(S.filter === c.id ? "all" : c.id) },
@@ -413,29 +408,48 @@ const Job = (() => {
       ...(S.filter === "all" ? [] : [h("button", { type: "button", class: "ft-all", onclick: () => setFilter("all") }, "전체 보기")]));
 
     const items = posts().map((p, i) => ({ p, i })).filter(({ p }) => inFilter(p));
-    $("#empty").textContent = posts().length ? "조건에 맞는 공고가 없어요" : "아직 넣은 공고가 없어요";
-    if (S.view === "board") { $("#empty").hidden = items.length > 0; $("#board").hidden = !posts().length; return renderBoard(items.map(({ p }) => p)); }
+    $("#empty").textContent = posts().length ? "조건에 맞는 공고가 없어요" : "등록된 공고가 없어요";
+    const bare = !posts().length, sample = $("#samplePosts");
+    // 필터, 보기 전환, 기록은 공고가 있을 때만 둔다
+    ["#filters", "#ledgerView", "#total"].forEach((q) => { $(q).hidden = bare; });
+    $("#log").hidden = true; // 제출·결과 기록은 표의 제출한 곳에 함께 보여 준다
+    sample.hidden = !bare;
+    if (bare && !sample.firstChild) sample.append(Sample.preview("board"));
+    if (!posts().length) $("#empty").append(h("button", { type: "button", class: "btn btn-primary empty-cta", onclick: () => Manual.open() }, "공고 추가"));
+    // 공고가 하나도 없으면 어느 보기든 빈 안내 하나만 남긴다
+    $("#board").hidden = S.view !== "board" || !posts().length;
+    $("#timeline").hidden = S.view !== "timeline" || !posts().length;
+    if (S.view === "board") { $("#empty").hidden = items.length > 0; return renderBoard(items.map(({ p }) => p)); }
     if (S.view === "timeline") { $("#empty").hidden = items.length > 0; return renderTimeline(items.map(({ p }) => p)); }
     const rows = $("#rows");
     rows.replaceChildren();
-    $("#empty").hidden = items.length > 0;
-    if (!items.length) return;
-    rows.append(h("div", { class: "tr head", role: "row" }, ...["회사 · 직무", "마감", "준비", ""].map((t) => h("span", null, t))));
+    if (bare) { $("#empty").hidden = false; return; }
+    $("#filters").hidden = true;
+    const side = S.side || "open", all = posts().map((p, i) => ({ p, i })).filter(({ p }) => p._stage !== DROPPED);
+    const mine = all.filter(({ p }) => sideOf(p._stage) === side);
+    rows.append(h("div", { class: "sgb-group side-tabs", role: "group", "aria-label": "지원 여부" }, ...[["open", "지원할 곳"], ["sent", "제출한 곳"]].map(([id, label]) =>
+      h("button", { type: "button", class: "sgb", "data-side": id, "aria-pressed": String(side === id), onclick: () => { S.side = id; renderLedger(); } }, label, h("b", null, all.filter(({ p }) => sideOf(p._stage) === id).length)))));
+    $("#empty").hidden = mine.length > 0;
+    if (!mine.length) { $("#empty").textContent = side === "sent" ? "아직 제출한 곳이 없어요" : "지원할 곳이 없어요"; return; }
+    const heads = side === "sent" ? ["회사 · 직무", "상태", "기록", ""] : ["회사 · 직무", "마감", "준비", ""];
+    rows.append(h("div", { class: "tr head", role: "row" }, ...heads.map((t) => h("span", null, t, t === "준비" ? h("small", { class: "dot-key" }, "○ 전  ◐ 작성 중  ● 완료") : null))));
     for (const g of GROUPS) {
-      const list = items.filter(({ p }) => g.stages.includes(p._stage));
+      const list = mine.filter(({ p }) => g.stages.includes(p._stage));
       if (!list.length) continue;
       list.sort((a, b) => {
         const sa = g.id === "done" ? (a.p._stage === "submitted" ? 0 : 1) : 0, sb = g.id === "done" ? (b.p._stage === "submitted" ? 0 : 1) : 0;
         return sa - sb || sortKey(a.p, a.i) - sortKey(b.p, b.i);
       });
-      if (S.filter === "all") {
-        rows.append(h("div", { class: "group-h", role: "presentation" }, g.label, h("small", null, `${list.length}건`)));
-      }
+      if (side === "open") rows.append(h("div", { class: "group-h", role: "presentation" }, g.label, h("small", null, `${list.length}건`)));
       rows.append(...list.map(({ p, i }) => row(p, i)));
     }
   }
 
-  function setFilter(id) { S.filter = id; renderStage(); renderLedger(); }
+  function setFilter(id) {
+    S.filter = id;
+    if (id !== "all") S.side = sideOf((FILTER_STAGES[id] || [id])[0]);
+    renderStage(); renderLedger();
+  }
   function go(id) { const el = document.getElementById(id); if (el) el.scrollIntoView({ behavior: "smooth", block: "start" }); }
   function filterAndGo(id) { setFilter(S.filter === id ? "all" : id); go("ledger"); }
 
@@ -445,7 +459,7 @@ const Job = (() => {
     if (p._stage === DROPPED) return;
     setTab("posts");
     if (S.view !== "table") return Detail.open(p); // 고른 보기는 그대로 두고 상세를 연다
-    if (!inFilter(p)) { S.filter = "all"; renderStage(); renderLedger(); }
+    S.filter = "all"; S.side = sideOf(p._stage); renderStage(); renderLedger();
     requestAnimationFrame(() => {
       const el = document.getElementById(`p-${i}`);
       if (!el) return;
@@ -466,6 +480,7 @@ const Job = (() => {
     if (st === "submitted" || st === "passed" || st === "rejected") {
       const now = (p.submit || "").match(RESULT_WORD);
       for (const [action, label] of RESULTS) if (!(now && now[0] === label) && !(st === "passed" && !now && action === "passed")) add(action, label);
+      if (st === "passed") add("next_stage", "다음 전형 넣기");
       if (st !== "submitted") add("submitted", "결과 대기로 되돌리기");
     } else if (st === "skipped" || st === DROPPED) {
       add("reset", st === DROPPED ? "지원 대상으로 복구" : "확인 필요 상태로 되돌리기");
@@ -492,6 +507,11 @@ const Job = (() => {
     menuFor = null;
   }
 
+  function editPosting(p) {
+    const dl = p.deadline || {};
+    Manual.open({ company: p.company, role: p.role, url: p.url, deadline_date: dl.long ? null : dl.date, deadline_time: dl.long ? null : dl.time, rolling: p.rolling }, { id: p.id });
+  }
+
   function openMenu(btn, p) {
     if (menuFor === btn) return closeMenu(true);
     closeMenu(false);
@@ -506,6 +526,7 @@ const Job = (() => {
       document.body.append(menu);
     }
     menu.replaceChildren(h("p", { class: "menu-title" }, `${p.company} · ${p.role}`),
+      p.editable ? h("button", { type: "button", role: "menuitem", onclick: () => { closeMenu(false); editPosting(p); } }, h("span", null, "공고 수정")) : "",
       ...menuItems(p).map((it) => h("button", { type: "button", role: "menuitem", onclick: () => { closeMenu(false); applyStatus(p, it.action); } }, h("span", null, it.label), it.hint && h("small", null, it.hint))));
     menu.hidden = false;
     const r = btn.getBoundingClientRect(), w = menu.offsetWidth, hgt = menu.offsetHeight;
@@ -517,7 +538,33 @@ const Job = (() => {
   }
 
   let busy = false;
+  /* 붙었으면 다음 전형 날짜를 바로 받는다 */
+  function askNext(p) {
+    const f = (label, el) => h("label", { class: "mn-row" }, h("span", null, label), el);
+    const kind = h("input", { class: "st-input", type: "text", list: "stageKinds", placeholder: "코딩테스트, 1차 면접" });
+    const date = h("input", { class: "st-input", type: "date" }), time = h("input", { class: "st-input", type: "time" });
+    const note = h("input", { class: "st-input", type: "text", placeholder: "장소, 온라인 링크 등" });
+    const msg = h("span", { class: "st-msg", role: "alert" });
+    const d = h("dialog", { class: "dlg dlg-settings" }, h("h2", null, "다음 전형을 알려 주세요"), h("p", { class: "st-note" }, `${p.company} · ${p.role}`),
+      h("datalist", { id: "stageKinds" }, ...["코딩테스트", "인적성검사", "1차 면접", "2차 면접", "최종 면접"].map((v) => h("option", { value: v }))),
+      f("전형 *", kind), f("날짜 *", h("div", { class: "mn-dt" }, date, time)), f("메모", note),
+      h("div", { class: "dlg-actions" }, msg, h("button", { type: "button", class: "btn", onclick: () => d.close() }, "아직 몰라요"),
+        h("button", { type: "button", class: "btn btn-primary", onclick: async (ev) => {
+          const me = ev.currentTarget;
+          if (me.disabled) return;
+          if (!kind.value.trim() || !date.value) { msg.textContent = "전형과 날짜를 채워 주세요"; return; }
+          me.disabled = true;
+          try {
+            const body = await api("/api/process/add", { id: p.id, label: `${p.company} / ${p.role}`, kind: kind.value, date: date.value, time: time.value, note: note.value });
+            d.close(); await App.reload("job"); toast(body.message);
+          } catch (e) { msg.textContent = e.message; me.disabled = false; }
+        } }, "저장")));
+    d.addEventListener("close", () => d.remove());
+    document.body.append(d); d.showModal(); kind.focus();
+  }
+
   async function applyStatus(p, action) {
+    if (action === "next_stage") return askNext(p);
     if (busy) return;
     if (action === "submitted" && !["submitted", "passed", "rejected"].includes(p._stage) && typeof Docs !== "undefined") return Docs.submit(p); // 제출한 파일을 고르는 창
     busy = true;
@@ -525,6 +572,9 @@ const Job = (() => {
       const body = await api("/api/status", { id: p.id, action, expect: p.submit });
       await App.reload("job");
       toast(body.message, { undo: action === "undo" || action === "reset" ? null : () => applyStatus({ id: p.id, submit: "" }, "undo") });
+      const mood = ["passed", "test_passed", "interview_passed"].includes(action) ? "cheer" : /reject|fail/.test(action) ? "comfort" : "";
+      if (mood) $("#toast").dataset.mood = mood;
+      if (["passed", "test_passed", "interview_passed"].includes(action)) askNext(p);
     } catch (err) {
       toast(err.message, { error: true });
     } finally {
@@ -537,21 +587,33 @@ const Job = (() => {
   addEventListener("scroll", () => closeMenu(false), { passive: true });
   addEventListener("resize", () => closeMenu(false));
 
-  /* 결과는 먼저 물어본다: 낸 곳은 합격·탈락, 마감이 지난 곳은 냈는지 */
-  let askAll = false;
+  /* 결과는 먼저 물어본다: 제출한 곳은 합격·탈락, 마감이 지난 곳은 냈는지 */
   const openCols = new Set(); // 칸반에서 펼쳐 둔 칸
   function renderAsk() {
+    // 결과는 낸 지 오래된 곳부터, 마감 지난 곳은 최근 것부터
+    const sentOn = (p) => (p.log || []).filter((e) => /제출/.test(e.event)).map((e) => e.date).sort()[0] || (p.submit.match(/\d{2}-\d{2}/) || [])[0] || "";
+    const day = (p) => { const d = sentOn(p); return d.length === 5 ? `${state.now.getFullYear()}-${d}` : d || (p.deadline && p.deadline.date) || ""; };
     const list = posts().filter((p) => p.editable && (p._stage === "submitted" || p._stage === "lapsed"))
-      .sort((a, b) => (a._stage === "submitted" ? 0 : 1) - (b._stage === "submitted" ? 0 : 1) || (deadlineEnd(b) || 0) - (deadlineEnd(a) || 0));
+      .sort((a, b) => (a._stage === "submitted" ? day(a).localeCompare(day(b)) : (deadlineEnd(b) || 0) - (deadlineEnd(a) || 0)));
     $("#ask").hidden = !list.length;
-    const btn = (p, label, action) => h("button", { type: "button", class: "btn-sm", "aria-label": `${p.company} ${label}`, onclick: () => applyStatus(p, action) }, label);
+    const btn = (p, label, action) => h("button", { type: "button", class: `btn-sm ${["passed", "submitted"].includes(action) ? "ask-yes" : "ask-no"}`, "aria-label": `${p.company} ${label}`, onclick: () => applyStatus(p, action) }, label);
     const row = (p) => h("div", { class: "ask-row" },
-      h("button", { type: "button", class: "ask-who", onclick: () => Detail.open(p) }, h("b", null, p.company), h("small", null, p._stage === "submitted" ? "제출하셨네요, 결과는 어땠나요?" : "마감 지남 · 제출했나요?")),
+      h("button", { type: "button", class: "ask-who", title: p.role, onclick: () => Detail.open(p) }, h("b", null, p.company), p.role ? h("small", null, p.role) : null),
       h("div", { class: "ask-acts" }, ...(p._stage === "submitted"
         ? [btn(p, "합격", "passed"), btn(p, "탈락", "rejected"), actionButton(p)]
         : [btn(p, "제출했어요", "submitted"), btn(p, "안 했어요", "skipped")])));
-    $("#askList").replaceChildren(...list.slice(0, askAll ? list.length : 3).map(row),
-      ...(list.length > 3 ? [h("button", { type: "button", class: "more", onclick: () => { askAll = !askAll; renderAsk(); } }, askAll ? "접기" : `${list.length - 3}건 더 보기`)] : []));
+    // 질문은 묶음마다 한 번만, 두 묶음은 옆으로 나란히
+    // 세 건까지 보이고 나머지는 안에서 스크롤한다. 답하고 다시 그려도 보던 자리를 지킨다
+    const kept = Object.fromEntries([...document.querySelectorAll("#askList .ask-list")].map((el) => [el.dataset.stage, el.scrollTop]));
+    const group = (stage, title) => {
+      const items = list.filter((p) => p._stage === stage);
+      if (!items.length) return null;
+      return h("div", { class: "ask-col" },
+        h("h2", null, title, h("span", null, items.length)),
+        h("div", { class: "ask-list", "data-stage": stage, ...(items.length > 3 ? { tabindex: "0", role: "group", "aria-label": title } : {}) }, ...items.map(row)));
+    };
+    $("#askList").replaceChildren(...[group("submitted", "결과가 나왔나요?"), group("lapsed", "제출했나요?")].filter(Boolean));
+    document.querySelectorAll("#askList .ask-list").forEach((el) => { el.scrollTop = kept[el.dataset.stage] || 0; });
   }
 
   /* 기록은 공고마다 한 줄: 지난 일이 왼쪽에서 오른쪽으로 이어진다 */
@@ -598,7 +660,7 @@ const Job = (() => {
     if (typeof Docs !== "undefined") { Docs.invalidate(); if (S.tab === "docs") Docs.load(); if (S.tab === "report") Docs.loadReport(); }
   }
 
-  /* ---------- 공고 보기: 표 · 칸반 · 타임라인 ---------- */
+  /* ---------- 공고 보기: 현황 · 칸반 · 타임라인 ---------- */
   function setView(v) {
     S.view = ["table", "board", "timeline"].includes(v) ? v : "board";
     localStorage.setItem("boardView", S.view);
@@ -612,9 +674,10 @@ const Job = (() => {
 
   function dueChip(p) {
     const end = deadlineEnd(p);
+    if (p.deadline && p.deadline.long) return h("span", { class: "bc-due" }, "상시 모집");
     if (!end) return h("span", { class: "bc-due" }, p.deadline && p.deadline.label ? p.deadline.label : "마감 미정");
     const days = dayDiff(end, state.now);
-    return h("span", { class: `bc-due${days >= 0 && days <= 3 ? " soon" : ""}` }, days < 0 ? `${end.getMonth() + 1}/${end.getDate()} 마감` : `${whenWord(days)} · ${end.getMonth() + 1}/${end.getDate()}`);
+    return h("span", { class: `bc-due${days >= 0 && days <= 7 ? " soon" : ""}` }, days < 0 ? `${end.getMonth() + 1}/${end.getDate()} 마감` : `${whenWord(days)} · ${end.getMonth() + 1}/${end.getDate()}`);
   }
 
   function renderBoard(items) {
@@ -625,7 +688,7 @@ const Job = (() => {
         ...list.slice(0, openCols.has(st.id) ? list.length : 5).map((p) => h("div", { class: "bcard", onclick: (e) => { if (!e.target.closest("button")) Detail.open(p); } },
           h("div", { class: "bc-top" }, h("button", { type: "button", class: "bc-open", onclick: () => Detail.open(p) }, p.company), actionButton(p)),
           h("span", { class: "bc-role" }, p.role), dueChip(p))),
-        list.length ? null : h("p", { class: "bcol-empty" }, "없음"),
+        list.length ? null : h("p", { class: "bcol-empty", role: "img", "aria-label": "공고 없음" }),
         list.length > 5 ? h("button", { type: "button", class: "more", onclick: () => { openCols.has(st.id) ? openCols.delete(st.id) : openCols.add(st.id); renderLedger(); } }, openCols.has(st.id) ? "접기" : `${list.length - 5}건 더 보기`) : null);
     });
     $("#board").replaceChildren(...cols);
@@ -636,15 +699,19 @@ const Job = (() => {
     const today = startOfDay(state.now), from = addDays(today, -45), to = addDays(today, 45), span = (to - from) / 864e5;
     const x = (d) => `${Math.max(0, Math.min(100, ((startOfDay(d) - from) / 864e5 / span) * 100))}%`;
     const inRange = (d) => d && d >= from && d <= to;
-    const rows = items.map((p) => {
+    // 날짜 글자가 오늘 선이나 오른쪽 끝에 걸리면 점 왼쪽에 쓴다
+    const nearLine = (d) => { const left = (today - startOfDay(d)) / 864e5; return (left >= 0 && left <= 10) || (to - startOfDay(d)) / 864e5 < 10; };
+    const all = items.map((p) => {
       const marks = [];
       const end = deadlineEnd(p);
-      if (inRange(end)) marks.push({ d: end, cls: "m-due", t: `마감 ${end.getMonth() + 1}/${end.getDate()}` });
+      if (inRange(end) && !p.deadline.long) marks.push({ d: end, cls: "m-due", t: `마감 ${end.getMonth() + 1}/${end.getDate()}` });
       const sub = p.loggedOn ? parseDate(p.loggedOn) : null;
       if (inRange(sub)) marks.push({ d: sub, cls: "m-sub", t: `제출·결과 ${p.loggedOn}` });
       for (const e of (data().process || []).filter((e) => e.id === p.id && e.date)) { const d = parseDate(e.date); if (inRange(d)) marks.push({ d, cls: "m-proc", t: `${e.kind} ${e.raw}` }); }
-      return { p, marks, key: (end || sub || to).getTime() };
-    }).filter((r) => r.marks.length).sort((a, b) => a.key - b.key);
+      return { p, marks, far: p.deadline.long || (end && end > to), key: (end || sub || to).getTime() };
+    });
+    const rows = all.filter((r) => r.marks.length).sort((a, b) => a.key - b.key);
+    const rest = all.filter((r) => !r.marks.length && r.far).map((r) => r.p); // 줄에 찍을 날짜가 없는 공고
     const ticks = [];
     for (let d = new Date(from); d <= to; d = addDays(d, 1)) if ((d.getDate() === 1 || d.getDate() === 15) && (d - from) / 864e5 / span < 0.97) ticks.push(h("span", { class: "tl-tick", style: `left:${x(d)}` }, `${d.getMonth() + 1}/${d.getDate()}`));
     $("#timeline").replaceChildren(
@@ -656,18 +723,24 @@ const Job = (() => {
           h("div", { class: "tl-track" },
             xs.length > 1 ? h("span", { class: "tl-bar", style: `left:${x(xs[0])};width:calc(${x(xs[xs.length - 1])} - ${x(xs[0])})` }) : null,
             h("span", { class: "tl-now-line", style: `left:${x(today)}` }),
-            ...marks.map((m) => h("span", { class: `tl-m ${m.cls}`, style: `left:${x(m.d)}`, title: m.t }))));
+            ...marks.map((m) => h("span", { class: `tl-m ${m.cls}`, style: `left:${x(m.d)}`, title: m.t })),
+            h("small", { class: `tl-day${nearLine(xs[xs.length - 1]) ? " before" : ""}`, style: `left:${x(xs[xs.length - 1])}` }, `${xs[xs.length - 1].getMonth() + 1}/${xs[xs.length - 1].getDate()}`)));
       }),
-      rows.length ? h("p", { class: "tl-legend" }, h("span", { class: "tl-m m-due" }), "마감", h("span", { class: "tl-m m-sub" }), "제출·결과", h("span", { class: "tl-m m-proc" }), "전형 일정", " · 오늘 앞뒤 45일") : h("p", { class: "empty-note" }, "앞뒤 45일 안에 표시할 일정이 없습니다."));
+      rows.length ? h("p", { class: "tl-legend" }, h("span", { class: "tl-m m-due" }), "마감", h("span", { class: "tl-m m-sub" }), "제출·결과", h("span", { class: "tl-m m-proc" }), "전형 일정", " · 오늘 앞뒤 45일 · 날짜 빠른 순") : h("p", { class: "empty-note" }, "앞뒤 45일 안에 표시할 일정이 없어요"),
+      longList(rest));
   }
 
   /* ---------- 탭: 현황 · 공고 · 서류 · 리포트 ---------- */
-  const TABS = ["now", "posts", "docs", "report"];
+  const TABS = ["now", "posts", "docs", "essay", "report"];
   function setTab(t) {
     if (!TABS.includes(t)) t = "now";
     if (t !== S.tab && document.body.classList.contains("pd-dock")) Detail.close();
     S.tab = t;
     localStorage.setItem("jobTab", t);
+    if (typeof currentRoute !== "undefined" && currentRoute === "job" && location.hash !== `#/job/${t}`) {
+      history.replaceState(null, "", `#/job/${t}`);
+      lastHash = location.hash;
+    }
     $$("#jobTabs [role=tab]").forEach((b) => { const on = b.dataset.tab === t; b.setAttribute("aria-selected", on); b.tabIndex = on ? 0 : -1; });
     $$("#page-job > [data-tab]").forEach((el) => { el.classList.toggle("tab-off", el.dataset.tab !== t); });
     if (!$("#page-job").hidden) $$(".nav-item[data-jobtab]").forEach((a) => {
@@ -675,7 +748,59 @@ const Job = (() => {
       a.classList.toggle("active", on); on ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
     });
     if (t === "docs" && typeof Docs !== "undefined") Docs.load();
+    if (t === "essay") renderEssays();
     if (t === "report" && typeof Docs !== "undefined") Docs.loadReport();
+  }
+  /* 자소서: 왼쪽에서 공고를 고르면 오른쪽에 문항이 보인다 */
+  async function renderEssays() {
+    const list = posts().filter((p) => p._stage !== DROPPED).sort((a, b) => (sideOf(a._stage) === "sent") - (sideOf(b._stage) === "sent"));
+    const box = $("#essayPosts"), out = $("#essayQs");
+    const left = box.scrollLeft;
+    requestAnimationFrame(() => { box.scrollLeft = left; });
+    if (!box.dataset.wheel) {
+      box.dataset.wheel = "1"; // 세로 휠로도 옆으로 넘긴다
+      box.addEventListener("wheel", (e) => { if (Math.abs(e.deltaY) <= Math.abs(e.deltaX)) return; e.preventDefault(); box.scrollLeft += e.deltaY; }, { passive: false });
+      $$(".es-nav").forEach((b) => b.addEventListener("click", () => box.scrollBy({ left: Number(b.dataset.dir) * box.clientWidth * 0.8, behavior: "smooth" })));
+    }
+    $(".es-strip").hidden = !list.length;
+    if (!list.length || typeof Detail === "undefined") { box.replaceChildren(); out.replaceChildren(h("p", { class: "empty-note" }, "공고를 추가하면 여기에서 자소서를 쓸 수 있어요")); return; }
+    const cur = list.find((p) => String(p.id) === String(S.essay ?? localStorage.getItem("essayPost"))) || list[0];
+    S.essay = cur.id;
+    localStorage.setItem("essayPost", cur.id);
+    box.replaceChildren(...list.map((p) => h("button", { type: "button", class: "es-post", "aria-pressed": String(p === cur), onclick: () => { S.essay = p.id; renderEssays(); } },
+      h("b", null, p.company), h("small", null, p.role))));
+    Essay.leave();
+    out.replaceChildren();
+    try {
+      let d = { folder: cur.id, questions: [], info: [], files: [] };
+      if (cur.doc) {
+        const res = await fetch(`/api/posting?doc=${encodeURIComponent(cur.doc)}`);
+        d = await res.json();
+        if (!res.ok) throw new Error(d.error);
+      }
+      let qs = (d.questions || []).filter((q) => { const t = String(q.question || q.title || "").trim(); return t && !/작성하지 않|확인 필요|확인해야|로그인/.test(t); });
+      let pasted = false;
+      if (!qs.length) {
+        const saved = await api("/api/essay/get", { key: `q:${d.folder}` });
+        qs = (saved.questions || []).map((t, n) => ({ title: `문항 ${n + 1}`, question: t }));
+        pasted = qs.length > 0;
+      }
+      if (S.essay !== cur.id) return;
+      // 문항이 아직 없어도 블록 조립은 바로 쓴다
+      const free = !qs.length;
+      if (free) qs = [{ title: "자유 문항", question: "자유 문항" }];
+      const host = h("div");
+      const edit = () => { Essay.leave(); out.replaceChildren(Detail.questions(cur, d, renderEssays, free ? null : qs.map((q) => q.question))); };
+      out.replaceChildren(free || pasted ? h("button", { type: "button", class: "more", onclick: edit }, free ? "문항 넣기" : "문항 고치기") : "", host);
+      await Essay.open(cur, { ...d, questions: qs }, qs[0], host);
+    } catch (e) {
+      if (S.essay !== cur.id) return;
+      // 공고 문서가 없어도 블록 조립은 바로 쓴다
+      const host = h("div");
+      out.replaceChildren(host);
+      const free = { title: "자유 문항", question: "자유 문항" };
+      await Essay.open(cur, { questions: [free] }, free, host);
+    }
   }
   $("#jobTabs").addEventListener("click", (e) => { const b = e.target.closest("[role=tab]"); if (b) setTab(b.dataset.tab); });
   $("#jobTabs").addEventListener("keydown", (e) => {
@@ -700,7 +825,7 @@ const Job = (() => {
   return {
     // 다른 화면이 쓰는 것
     postings: posts, groups: upcomingGroups, summary, deadlineEnd, urgency, whenWord, remaining, jumpTo, eventStart, isPastEvent, eventWhen,
-    setTab, tab: () => S.tab, setView, data: () => data(),
-    process: () => (data() && data().process) || [], prepSteps, stageLabel: (id) => (STAGES.find((s) => s.id === id) || {}).label || id, DROPPED, docLink,
+    editPosting, setTab, tab: () => S.tab, setView, data: () => data(),
+    process: () => (data() && data().process) || [], prepSteps, askNext, stageLabel: (id) => (STAGES.find((s) => s.id === id) || {}).label || id, DROPPED, docLink,
   };
 })();

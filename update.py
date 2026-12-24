@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import sys
 import urllib.request
 
 from version import VERSION
@@ -16,8 +17,23 @@ def _number(v: str) -> tuple:
     return tuple(int(n) for n in re.findall(r"\d+", v)[:3])
 
 
+def from_store() -> bool:
+    """Microsoft Store 에서 설치한 앱. 업데이트는 Store 가 하므로 앱은 따로 받으라고 하지 않는다."""
+    return "windowsapps" in sys.executable.lower()
+
+
+def check_now() -> dict:
+    """설정의 업데이트 확인 버튼. 전에 확인했어도 다시 묻는다."""
+    global _found
+    _found = None
+    found = check()
+    return {"current": VERSION, "latest": found.get("version"), "url": found.get("url"), "failed": _found is None}
+
+
 def check() -> dict:
     global _found
+    if from_store():
+        return {}
     if _found is None:
         url = os.environ.get("JOB_DASHBOARD_RELEASES", LATEST)  # 테스트에서 바꾼다
         try:

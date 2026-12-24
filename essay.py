@@ -17,6 +17,9 @@ import llm
 import osinfo
 
 TIMEOUT = 5 * 60
+# 저장 한도. 넘으면 자르지 않고 저장을 거절한다
+MAX_QUESTIONS, MAX_QUESTION = 30, 2000
+MAX_PICKED, MAX_TEXTS, MAX_TEXT = 30, 60, 5000
 SYSTEM = "너는 지원자가 직접 쓴 자소서 문단을 매끄럽게 이어 주는 편집자다. 없는 경험, 수치, 성과를 만들지 않는다. 완성된 본문만 출력한다."
 
 _lock = threading.Lock()
@@ -38,6 +41,11 @@ def _read() -> dict:
         return json.loads(_file().read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
+
+
+def started() -> set:
+    """자소서를 쓰기 시작한 공고의 id. 키는 `공고id|문항` 이다."""
+    return {k.split("|", 1)[0] for k, v in _read().items() if "|" in k and (v.get("ids") or v.get("texts") or v.get("result"))}
 
 
 def _update(key: str, values: dict):
@@ -67,11 +75,23 @@ def get(body: dict) -> dict:
 
 def save(body: dict) -> dict:
     if isinstance(body.get("questions"), list):  # 지원 화면에서 복사해 온 문항
-        _update(_key(body), {"questions": [str(q).strip()[:600] for q in body["questions"] if str(q).strip()][:12]})
+        questions = [str(q).strip() for q in body["questions"] if str(q).strip()]
+        if len(questions) > MAX_QUESTIONS:
+            raise EssayError(400, f"문항은 {MAX_QUESTIONS}개까지 저장할 수 있어요")
+        for n, q in enumerate(questions, 1):
+            if len(q) > MAX_QUESTION:
+                raise EssayError(400, f"{n}번 문항이 {MAX_QUESTION}자를 넘어요")
+        _update(_key(body), {"questions": questions})
         return {}
-    values = {"ids": [str(i) for i in body.get("ids") or []][:30]}
+    values = {"ids": [str(i) for i in body.get("ids") or []]}
+    if len(values["ids"]) > MAX_PICKED:
+        raise EssayError(400, f"문단은 {MAX_PICKED}개까지 담을 수 있어요")
     if isinstance(body.get("texts"), dict):  # 블록을 고친 글. 원본과 같은 것은 화면이 보내지 않는다
-        values["texts"] = {str(k): str(v)[:5000] for k, v in list(body["texts"].items())[:60]}
+        values["texts"] = {str(k): str(v) for k, v in body["texts"].items()}
+        if len(values["texts"]) > MAX_TEXTS:
+            raise EssayError(400, f"고친 문단은 {MAX_TEXTS}개까지 저장할 수 있어요")
+        if any(len(v) > MAX_TEXT for v in values["texts"].values()):
+            raise EssayError(400, f"한 문단은 {MAX_TEXT}자까지 저장할 수 있어요")
     _update(_key(body), values)
     return {}
 

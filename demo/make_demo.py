@@ -126,7 +126,7 @@ def posting_docs(folder, company, role, fit):
 
 **지원 동기와 입사 후 하고 싶은 일을 작성해 주세요.** (700자)
 
-글자 수: 652자
+글자 수: {0 if any(p[0] == folder and p[5] == "미착수" for p in POSTINGS) else 652}자
 
 ## 문항 2
 

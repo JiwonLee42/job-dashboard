@@ -1,5 +1,5 @@
-/* 현황 작업대(왼쪽: 공고 넣기와 목록, 오른쪽: 고른 공고), 명령 목록(⌘K), 단축키.
-   원칙: 공고 넣기가 제일 먼저 보이고, 목록에서 고르면 화면을 옮기지 않고 옆에서 바로 본다. */
+/* 현황 작업대(공고 넣기, 다음 할 일, 마감 일정과 확인할 것), 명령 목록(⌘K), 단축키.
+   원칙: 공고 넣기가 제일 먼저 보이고, 지금 할 일 하나를 크게 보여 준다. 상세는 창으로 연다. */
 const Focus = (() => {
   const day = () => iso(state.now);
 
@@ -22,69 +22,55 @@ const Focus = (() => {
   // 탭 없이 마감 일정, 전형을 위에서 아래로 둔다. 예전 주소로 들어오면 그 위치로만 옮긴다.
   function showSeg(name) { const el = $(`.dk-pane[data-seg="${name}"]`); if (el) el.scrollIntoView({ block: "nearest" }); }
 
-  let picked = null; // 오른쪽에 띄운 공고
-
   const endOf = (p) => { const e = Job.deadlineEnd(p); return e ? e.getTime() : Infinity; };
   const isOpen = (p) => p._stage === "todo" || p._stage === "drafting";
-  const FILTERS = [
-    { id: "open", label: "지원 가능", hit: isOpen },
-    { id: "soon", label: "3일 안에 마감", hit: (p) => isOpen(p) && endOf(p) !== Infinity && endOf(p) > state.now && dayDiff(new Date(endOf(p)), state.now) <= 3 },
-    { id: "wait", label: "결과 대기", hit: (p) => p._stage === "submitted" },
-    { id: "check", label: "마감 지남", hit: (p) => p._stage === "lapsed" },
-  ];
-  const listOf = (id) => Job.postings().filter((p) => p._stage !== Job.DROPPED && FILTERS.find((f) => f.id === id).hit(p)).sort((a, b) => endOf(a) - endOf(b));
 
-  function dday(p) {
-    if (p._stage === "submitted") return "제출";
-    if (p._stage === "lapsed") return "지남";
-    if (endOf(p) === Infinity) return p.deadline.kind === "rolling" ? "상시" : "미정";
-    const n = dayDiff(new Date(endOf(p)), state.now);
-    return n <= 0 ? "오늘" : `D-${n}`;
-  }
+  /* ---------- 다음 할 일: 지금 가장 급한 것 하나 ---------- */
+  function pickNext() {
+    const all = Job.postings().filter((p) => p._stage !== Job.DROPPED), today = new Date(state.now);
+    today.setHours(0, 0, 0, 0);
+    const daysTo = (d) => dayDiff(d, today);
+    const dd = (n) => (n <= 0 ? "오늘" : `D-${n}`);
+    const open = (p) => ({ label: "자세히", run: () => Detail.open(p) });
+    const events = Job.process().filter((e) => e.date).map((e) => ({ ...e, days: daysTo(parseDate(e.date)) })).sort((a, b) => a.days - b.days);
 
-  /* ---------- 오른쪽: 고른 공고 ---------- */
-  function select(p, byUser) {
-    picked = p;
-    $$(".ag-item").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.id === String(p.id))));
-    paintSide();
-    if (byUser && matchMedia("(max-width: 960px)").matches) $("#deskSide").scrollIntoView({ block: "start", behavior: "smooth" });
-  }
-
-  const PCT = { done: 100, part: 60, unk: 0, todo: 0 };
-  const sent = (p) => ["submitted", "passed", "rejected"].includes(p._stage);
-  const stepsOf = (p) => [...Job.prepSteps(p), { label: "제출", state: sent(p) ? "done" : "todo" }];
-  const ready = (p) => { const s = stepsOf(p); return Math.round(s.reduce((n, x) => n + PCT[x.state], 0) / s.length); };
-  const bar = (n, label) => h("span", { class: "wt", role: "img", "aria-label": label, title: label }, h("i", { style: `width:${n}%` }));
-  function paintSide() {
-    const side = $("#deskSide"), p = picked;
-    if (!p) { side.replaceChildren(h("p", { class: "dk-empty" }, "공고를 넣으면 마감과 준비 상황이 여기에 보여요.")); return; }
-    const c = { big: isOpen(p) ? dday(p) : Job.stageLabel(p._stage), small: Detail.deadlineText(p).split(" · ")[0] };
-    const word = { done: "완료", part: "진행 중", unk: "확인 필요", todo: "전" };
-    const host = h("div", { class: "sd-more" });
-    // 상태 낱말보다 더 알려 주는 게 있을 때만 막대 아래에 한 줄 덧붙인다
-    const raw = [p.analysis, p.essay, p.portfolio, p.submit];
-    const extra = (v) => (v && !/^(완료|미착수|미제출|제출 완료|필요|불필요|있음|진행 중|확인 필요|—|-)$/.test(v.trim()) ? h("p", null, v.trim().replace(/^완료\s*\((.*)\)$/, "$1")) : null);
-    side.replaceChildren(
-      h("header", { class: "sd-head" },
-        h("div", { class: "sd-who" }, h("h2", null, p.company), h("p", null, p.role || "직무 미정")),
-        h("p", { class: "sd-count" }, h("b", null, c.big), h("span", null, c.small))),
-      h("div", { class: "sd-body" },
-        h("ul", { class: "sd-prep" }, ...stepsOf(p).map((s, i) => h("li", null, h("span", null, s.label.replace("공고·직무 ", "")), bar(PCT[s.state], word[s.state]), h("small", null, word[s.state]), extra(raw[i])))),
-        host),
-      h("footer", { class: "sd-acts" },
-        p.url ? h("button", { type: "button", class: "btn", onclick: () => Detail.open(p, { split: true }) }, "공고 원문") : h("button", { type: "button", class: "btn", onclick: () => Detail.open(p) }, "전체 보기"),
-        p.editable && isOpen(p) ? h("button", { type: "button", class: "btn btn-primary", onclick: () => Docs.submit(p) }, "제출 완료") : null));
-    Detail.mount(p, host);
+    // 1. 일주일 안의 면접·시험
+    const ev = events.find((e) => e.days >= 0 && e.days <= 7);
+    if (ev) {
+      const p = all.find((x) => x.id === ev.id);
+      return { title: `${ev.company} ${ev.kind || "전형"} 준비`, sub: `${dd(ev.days)} · ${mdw(parseDate(ev.date))}${ev.time ? ` ${ev.time}` : ""}`, ...(p ? open(p) : {}) };
+    }
+    // 2. 일주일 안에 마감
+    const due = all.filter((p) => isOpen(p) && !p.deadline.long && endOf(p) > state.now && daysTo(parseDate(p.deadline.date)) <= 7).sort((a, b) => endOf(a) - endOf(b))[0];
+    if (due) return { title: `${due.company} ${due._stage === "drafting" ? "지원을 마무리해요" : "지원 준비를 시작하세요"}`,
+      sub: `${dd(daysTo(parseDate(due.deadline.date)))} · ${mdw(parseDate(due.deadline.date))}${due.deadline.time ? ` ${due.deadline.time}` : ""} · ${due.role}`, ...open(due) };
+    // 3. 합격한 뒤 잡힌 일정이 없는 곳. 지난 전형이 있으면 그 결과를 묻는다
+    const passed = all.filter((p) => p._stage === "passed" && !/최종합격/.test(`${p.submit} ${p.next}`) && !events.some((e) => e.id === p.id && e.days >= 0));
+    if (passed.length) {
+      const p = passed[0], last = events.filter((e) => e.id === p.id).pop();
+      return last ? { title: `${p.company} ${last.kind || "전형"} 결과가 나왔나요?`, sub: `${mdw(parseDate(last.date))}에 본 전형 · ${p.role}`, label: "결과 넣기", run: () => Detail.open(p) }
+        : { title: `${p.company} 다음 전형을 알려 주세요`, sub: p.role, label: "전형 넣기", run: () => Job.askNext(p) };
+    }
+    // 4. 급한 것이 없으면 열려 있는 공고
+    const later = all.filter((p) => isOpen(p) && endOf(p) > state.now).sort((a, b) => endOf(a) - endOf(b))[0];
+    if (later) return { title: `${later.company} 지원 준비를 해요`, sub: later.role, ...open(later) };
+    return null; // 급한 것이 없으면 카드를 두지 않는다. 공고 넣기 입력칸이 바로 위에 있다
   }
 
   function render() {
     if (!state.job) return;
-    const all = Job.postings(), old = $("#deskSide .sd-body"), top = old ? old.scrollTop : 0;
-    picked = (picked && all.find((p) => p.id === picked.id && p._stage !== Job.DROPPED)) || listOf("open").find((p) => endOf(p) !== Infinity && endOf(p) > state.now) || listOf("wait")[0] || listOf("open")[0] || null;
-    paintSide();
-    $$(".ag-item").forEach((b) => b.setAttribute("aria-pressed", String(!!picked && b.dataset.id === String(picked.id))));
-    const body = $("#deskSide .sd-body");
-    if (body) body.scrollTop = top;
+    const n = pickNext(), box = $("#next");
+    const bare = !Job.postings().length, sample = $("#sampleNow");
+    $(".dk-list").hidden = bare;
+    sample.hidden = !bare;
+    if (bare && !sample.firstChild) sample.append(Sample.preview("schedule"));
+    $("#intakeTitle").innerHTML = bare ? "공고를 붙여넣어 <b>시작해요</b>" : "공고를 붙여넣으면 <b>지원 준비</b>가 시작돼요.";
+    box.hidden = !n;
+    // 마감이 3일 안이면 시계 구름, 결과나 다음 전형을 물을 때는 물음표 구름
+    box.dataset.mood = !n ? "" : /^(오늘|D-[123]\b)/.test(n.sub || "") ? "hurry" : /결과|전형을/.test(n.title) ? "ask" : "";
+    if (n) box.replaceChildren(
+      h("div", { class: "next-who" }, h("small", null, "다음 할 일"), h("h2", null, n.title), n.sub ? h("p", null, n.sub) : null),
+      n.run ? h("button", { type: "button", class: "btn btn-primary", onclick: n.run }, n.label) : "");
   }
 
   $("#processPastMore").addEventListener("click", (e) => { $("#processPastList").hidden = false; e.currentTarget.hidden = true; });
@@ -94,9 +80,9 @@ const Focus = (() => {
   const toTab = (t) => () => { if (!/^#\/job/.test(location.hash)) location.hash = "#/job"; Job.setTab(t); window.scrollTo({ top: 0 }); };
   function commands() {
     return [
-      { tag: "명령", title: "공고 넣기", sub: "링크나 JD를 붙여넣어 AI로 분석", keys: "N", go: openIntake },
+      { tag: "명령", title: "공고 넣기", sub: "링크나 JD를 붙여넣어 분석", keys: "N", go: openIntake },
       { tag: "이동", title: "현황", sub: "오늘 카드, 마감 일정", keys: "1", go: toTab("now") },
-      { tag: "이동", title: "공고 목록", sub: "표 · 칸반 · 타임라인", keys: "2", go: toTab("posts") },
+      { tag: "이동", title: "공고 목록", sub: "현황 · 칸반 · 타임라인", keys: "2", go: toTab("posts") },
       { tag: "이동", title: "서류", sub: "문서 버전, 경험·문항 은행", keys: "3", go: toTab("docs") },
       { tag: "이동", title: "리포트", sub: "통과율과 누적 숫자", keys: "4", go: toTab("report") },
       { tag: "명령", title: "다시 읽기", sub: "파일에서 고친 내용 반영", keys: "R", go: () => App.reload() },
@@ -129,5 +115,5 @@ const Focus = (() => {
     else if (k === "/") { e.preventDefault(); const q = $("#q"); q.focus(); q.select(); }
   });
 
-  return { render, commands, openIntake, showSeg, select };
+  return { render, commands, openIntake, showSeg };
 })();

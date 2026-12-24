@@ -90,6 +90,7 @@ python3 serve.py --port 4192 --md demo/vault/취준/00_마스터_현황/대시�
 | Claude Code | 직무분석과 지원전략 문서까지 작성. 문서 폴더에 `job-application-intake` 스킬이 필요 |
 | Codex | 공고에서 회사, 직무, 마감일 추출과 자소서 문단 잇기 |
 | API | OpenAI, Anthropic, Gemini, DeepSeek, Ollama 등. 키는 내 컴퓨터에만 저장 |
+| 기본 제공 | AI 연결 없이 하루 3번 무료 분석. 공고 내용만 분석 서버로 전송 |
 | AI 없이 | 공고 페이지의 구조화 데이터와 날짜 패턴으로 추출 |
 
 에이전트가 같은 데이터를 읽고 쓰는 MCP 서버(`mcp_server.py`)도 있습니다. 등록 명령은 설정 화면에 나옵니다.
@@ -133,4 +134,5 @@ job-dashboard/
 
 - 모든 데이터는 내 컴퓨터의 파일
 - 서버는 `127.0.0.1`에서만 접속 허용
-- 밖으로 나가는 것은 공고 주소 읽기와 내가 고른 AI 호출뿐
+- 밖으로 나가는 것은 공고 주소 읽기, 새 버전 확인, 내가 고른 AI 호출, 기본 제공 무료 분석의 공고 내용
+- 자세한 내용은 [개인정보 처리방침](https://job-dashboard-landing.vercel.app/privacy.html)

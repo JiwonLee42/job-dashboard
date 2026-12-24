@@ -3,7 +3,7 @@
 키는 코드나 화면에 두지 않는다. 아래 둘 중 하나에 직접 넣는다(먼저 찾은 것을 쓴다).
   1) 환경변수 DEEPSEEK_API_KEY
   2) 이 폴더의 `.env` 파일 한 줄:  DEEPSEEK_API_KEY=sk-...   (.gitignore 에 들어 있다)
-모델은 DEEPSEEK_MODEL(기본 deepseek-chat). 공고 한 건은 입력 몇천 토큰이라 비용은 거의 들지 않는다.
+모델은 설정에서 고른다(DeepSeek 기본 deepseek-flash). 공고 한 건은 입력 몇천 토큰이라 비용은 거의 들지 않는다.
 공고 분석에는 공고 본문만 보낸다. 자소서 문단은 조립 창에서 'AI로 잇기'를 누를 때만, 고른 것만 보낸다.
 """
 import json
@@ -49,6 +49,27 @@ def _key() -> str:
             if m:
                 return m.group(1).strip("'\"")
     return ""
+
+
+def models(preset: str) -> list:
+    """업체가 지금 받는 모델 이름. 저장해 둔 키를 그 업체 주소로만 보낸다. 못 받으면 빈 목록."""
+    p = settings.PRESETS.get(preset)
+    if not p:
+        return []
+    s = settings.load()
+    base = (p["base_url"] or (s["api"]["base_url"] if s["api"]["preset"] == preset else "")).rstrip("/")
+    key = s["api"]["keys"].get(preset) or (os.environ.get(p["env"], "") if p["env"] else "")
+    if not base or not (key or p.get("nokey")):
+        return []
+    headers = {"Authorization": f"Bearer {key}"} if key else {}
+    if preset == "anthropic":
+        headers.update({"x-api-key": key, "anthropic-version": "2023-06-01"})
+    try:
+        with urllib.request.urlopen(urllib.request.Request(f"{base}/models", headers=headers), timeout=8) as r:
+            names = [str(m["id"]).removeprefix("models/") for m in json.loads(r.read())["data"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+    return sorted(n for n in names if not re.search(r"embed|whisper|tts|audio|image|dall|moderation|rerank", n))
 
 
 def model() -> str:
@@ -138,6 +159,8 @@ def chat_text(system: str, user: str, max_tokens: int = 4000, as_json: bool = Fa
         raise LLMError(409, status()["detail"])
     body = {"model": model(), "temperature": 0, "max_tokens": max_tokens,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}]}
+    if settings.load()["api"]["preset"] == "deepseek":  # 생각하기가 기본이라 끈다. 켜 두면 느리고 답이 잘린다
+        body["thinking"] = {"type": "disabled"}
     if as_json and _preset().get("json"):
         body["response_format"] = {"type": "json_object"}
     req = urllib.request.Request(f"{base_url()}/chat/completions", data=json.dumps(body).encode(),

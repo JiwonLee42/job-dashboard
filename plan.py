@@ -589,9 +589,14 @@ def add_items(day_iso, cat: str, tasks, done: bool = False, note: str = "") -> d
     """
     _need_dir()
     cat = _clean_text(cat, 20)
-    tasks = [t for t in (_clean_text(t, 200) for t in tasks) if t][:300]
+    tasks = [t for t in (_clean_text(t, 10_000) for t in tasks) if t]
     if not tasks:
         raise PlanError(400, "할 일을 입력해주세요")
+    # 잘라서 넣으면 넣은 개수와 내용이 화면 안내와 달라진다. 넣지 않고 알려 준다
+    if len(tasks) > 300:
+        raise PlanError(400, "한 번에 300개까지 넣을 수 있어요")
+    if any(len(t) > 200 for t in tasks):
+        raise PlanError(400, "할 일은 한 줄에 200자까지 적을 수 있어요")
     d = None
     if day_iso:
         try:

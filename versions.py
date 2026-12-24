@@ -6,20 +6,24 @@
 import base64
 import difflib
 import hashlib
+import json
 import os
 import re
 import shutil
 import subprocess
 import unicodedata
+import zipfile
 from datetime import date, datetime
 from pathlib import Path
 
+import edit
 import osinfo
 import parse
 
 KINDS = {
     "resume": ("이력서", re.compile(r"이력서|resume|\bcv\b", re.I)),
     "portfolio": ("포트폴리오", re.compile(r"포트폴리오|portfolio", re.I)),
+    "career": ("경력기술서", re.compile(r"경력기술서|career", re.I)),
     "essay": ("자소서", re.compile(r"자소서|자기소개서|최종제출본|문항", re.I)),
 }
 KIND_LABEL = {k: v[0] for k, v in KINDS.items()}
@@ -31,7 +35,7 @@ ESSAY_SKIP = re.compile(r"샘플|가이드|개요|색인|분석|^자소서_?문�
 SKIP_NAME = re.compile(r"분석|전략|방향|개요|구조|체크|면접|README|가이드|컨설팅|실험|작전|로드맵|재구성|측정|소재", re.I)
 # 기본본: 공고마다 고쳐 쓰는 원본. 없으면 그냥 빠진다
 BASES = ["01_portfolio/마스터_이력서.md", 
-         "01_portfolio/마스터_포트폴리오.md", "02_applications/마스터_자소서/마스터_자소서.md"]
+         "01_portfolio/마스터_포트폴리오.md", "01_portfolio/마스터_경력기술서.md", "02_applications/마스터_자소서/마스터_자소서.md"]
 
 
 class VersionError(Exception):
@@ -105,24 +109,60 @@ def _tailored(folder: Path):
     return out
 
 
+UPLOADABLE = ("resume", "portfolio", "career")
 UPLOAD_EXT = (".pdf", ".docx", ".hwp", ".md", ".txt")
 UPLOAD_MAX = 20 * 1024 * 1024
 
 
+def _picked_file() -> Path:
+    return edit.DATA_DIR / "base-files.json"
+
+
+def _picked() -> dict:
+    """앱에서 마지막으로 올리거나 고친 기본본의 형식. {확장자 뺀 경로: 확장자}"""
+    try:
+        d = json.loads(_picked_file().read_text(encoding="utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _pick(p: Path) -> None:
+    d = {**_picked(), nfc(_rel(p.with_suffix(""))): p.suffix}
+    f = _picked_file()
+    f.parent.mkdir(parents=True, exist_ok=True)
+    tmp = f.with_suffix(".tmp")
+    tmp.write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, f)
+
+
 def _base_paths():
-    """기본본 파일. 이력서·포트폴리오는 올린 형식(PDF·워드 등)이 있으면 가장 최근에 바꾼 것을 쓴다."""
+    """기본본 파일. 형식이 여럿이면 앱에서 마지막으로 고른 것을 쓰고, 기록이 없을 때만 최근에 바꾼 것을 쓴다.
+
+    수정 시각만 보면 옛 파일을 복사하거나 동기화했을 때 그 파일로 되돌아간다.
+    """
+    picked = _picked()
     out = []
     for rel in BASES:
         p = _root() / rel
-        found = [p.with_suffix(e) for e in UPLOAD_EXT] if kind_of(p.name) in ("resume", "portfolio") else [p]
+        found = [p.with_suffix(e) for e in UPLOAD_EXT] if kind_of(p.name) in UPLOADABLE else [p]
         found = [x for x in found if x.is_file()]
         if found:
-            out.append(max(found, key=lambda x: x.stat().st_mtime))
+            last = picked.get(nfc(Path(rel).with_suffix("").as_posix()))
+            out.append(next((x for x in found if x.suffix == last), None) or max(found, key=lambda x: x.stat().st_mtime))
     return out
 
 
+def _blank(p: Path) -> bool:
+    """제목만 있는 빈 양식은 아직 서류가 없는 것으로 본다."""
+    if p.suffix.lower() not in (".md", ".txt"):
+        return False
+    lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+    return all(not line.strip() or line.lstrip().startswith("#") for line in lines)
+
+
 def _bases():
-    return [_info(p) for p in _base_paths()]
+    return [_info(p) for p in _base_paths() if not _blank(p)]
 
 
 def save_text(doc_rel: str, text: str) -> dict:
@@ -132,18 +172,86 @@ def save_text(doc_rel: str, text: str) -> dict:
         raise VersionError(400, "PDF나 워드는 여기서 고칠 수 없어요. 고친 파일을 다시 올려 주세요")
     if not text.strip():
         raise VersionError(400, "내용이 비어 있어요")
-    save_version(_rel(p), "고치기 전")
+    before = _lines(p)
+    today = date.today()
+    day = f"{today.year}년 {today.month}월 {today.day}일"
+    items = _hist_index(p)
+    # 오늘 앱에서 자동으로 남긴 버전은 새로 만들지 않고 갈아 끼운다
+    replace = bool(items and items[0].get("auto") and items[0].get("note", "").startswith(day) and items[0]["hash"] == short_hash(p))
+    if not replace:
+        save_version(_rel(p), "고치기 전")
     p.write_text(text, encoding="utf-8")
-    save_version(_rel(p), "앱에서 고침")
-    return {"message": "저장했어요"}
+    _pick(p)
+    changed = summarize(before, _lines(p))
+    if replace:
+        items = _hist_index(p)
+        (_hist_dir(p) / items[0]["file"]).unlink(missing_ok=True)
+        _hist_write(p, items[1:])
+    taken = any(i.get("note") == f"{day} 버전" for i in _hist_index(p))
+    if not save_version(_rel(p), f"{day} {'수정' if taken else '버전'}")["same"]:
+        _mark_auto(p)
+        _note_change(p, changed)
+    return {"message": changed}
 
 
-def upload(kind: str, filename: str, data: str) -> dict:
+def _lines(p: Path):
+    """바뀐 곳을 말해 주려고 글만 뽑는다. PDF·한글은 읽지 못하므로 None."""
+    if p.suffix.lower() in (".md", ".txt"):
+        return p.read_text(encoding="utf-8", errors="replace").splitlines()
+    if p.suffix.lower() == ".docx":
+        try:
+            with zipfile.ZipFile(p) as z:
+                xml = z.read("word/document.xml").decode("utf-8", "replace")
+        except (zipfile.BadZipFile, KeyError):
+            return None
+        return ["".join(re.findall(r"<w:t(?: [^>]*)?>([^<]*)</w:t>", para)) for para in xml.split("</w:p>")]
+    return None
+
+
+def summarize(before, after) -> str:
+    """'경력, 프로젝트 부분을 수정했어요' 처럼 바뀐 제목을 말한다."""
+    if before is None or after is None:
+        return "새 파일로 바꿨어요"
+    head = re.compile(r"^#{1,6}\s+(.*)")
+    names, count = [], 0
+    for tag, i1, i2, j1, j2 in difflib.SequenceMatcher(None, before, after, autojunk=False).get_opcodes():
+        if tag == "equal":
+            continue
+        lines, at, end = (after, j1, j2) if j2 > j1 else (before, i1, i2)
+        changed = [x for x in lines[at:end] if x.strip()]
+        if not changed:
+            continue
+        count += len(changed)
+        title = next((m.group(1).strip() for m in (head.match(x) for x in reversed(lines[:at + 1])) if m), "")
+        if title and title not in names:
+            names.append(title)
+    if not count:
+        return "내용은 그대로예요"
+    if not names:
+        return f"{count}줄을 수정했어요"
+    more = f" 외 {len(names) - 2}곳" if len(names) > 2 else ""
+    return f"{', '.join(names[:2])}{more} 부분을 수정했어요"
+
+
+def _note_change(p: Path, text: str) -> None:
+    items = _hist_index(p)
+    if items:
+        items[0]["changed"] = text
+        _hist_write(p, items)
+
+
+def _mark_auto(p: Path):
+    items = _hist_index(p)
+    items[0]["auto"] = True
+    _hist_write(p, items)
+
+
+def upload(kind: str, filename: str, data: str, label: str = "", auto: bool = False) -> dict:
     """처음 올리거나 새 파일로 바꾼다. 같은 형식이 이미 있으면 버전으로 남긴 뒤 덮는다."""
-    base = next((b for b in BASES if kind in ("resume", "portfolio") and kind_of(Path(b).name) == kind), None)
+    base = next((b for b in BASES if kind in UPLOADABLE and kind_of(Path(b).name) == kind), None)
     ext = Path(filename).suffix.lower()
     if base is None or ext not in UPLOAD_EXT:
-        raise VersionError(400, "이력서나 포트폴리오를 PDF, 워드, 한글, 마크다운, 텍스트 파일로 올려 주세요")
+        raise VersionError(400, "이력서, 포트폴리오, 경력기술서를 PDF, 워드, 한글 파일로 올려 주세요")
     try:
         raw = base64.b64decode(data, validate=True)
     except ValueError:
@@ -153,11 +261,39 @@ def upload(kind: str, filename: str, data: str) -> dict:
     p = (_root() / base).with_suffix(ext)
     p.parent.mkdir(parents=True, exist_ok=True)
     had = next((x for x in _base_paths() if kind_of(x.name) == kind), None)
+    before = _lines(had) if had else None
     if had:
         save_version(_rel(had), "새 파일 올리기 전")
     p.write_bytes(raw)
-    save_version(_rel(p), "올린 파일")
-    return {"message": f"{KIND_LABEL[kind]}를 올렸어요", "path": _rel(p)}
+    _pick(p)
+    today = date.today()
+    name = label.strip()[:80]
+    if not name:
+        name = f"{today.year}년 {today.month}월 {today.day}일 버전"
+        taken = {i.get("note") for i in _hist_index(p)}
+        n, first = 2, name
+        while name in taken:
+            name, n = f"{first} {n}", n + 1
+    if save_version(_rel(p), name)["same"] and label.strip():
+        rename_version(_rel(p), _hist_index(p)[0]["file"], name)
+    if auto and not had:
+        _mark_auto(p)
+    changed = summarize(before, _lines(p)) if had else ""
+    _note_change(p, changed)
+    return {"message": changed or f"{KIND_LABEL[kind]}를 올렸어요", "path": _rel(p), "file": _hist_index(p)[0]["file"], "name": _hist_index(p)[0]["note"]}
+
+
+def rename_version(doc_rel: str, file: str, name: str) -> dict:
+    p = _inside(doc_rel)
+    name = name.strip()[:80]
+    items = _hist_index(p)
+    found = next((i for i in items if i["file"] == file), None)
+    if not found or not name:
+        raise VersionError(400, "버전 이름을 적어 주세요")
+    found["note"] = name
+    found.pop("auto", None)
+    _hist_write(p, items)
+    return {"message": "이름을 저장했어요"}
 
 
 def candidates(doc_rel: str) -> dict:
@@ -173,7 +309,7 @@ def viewables(doc_rel: str) -> dict:
     except VersionError:
         tailored = []
     found = [dict(f, mine=True) for f in tailored] + [dict(f, mine=False) for f in _bases()]
-    return {kind: [f for f in found if f["kind"] == kind] for kind in ("resume", "portfolio")}
+    return {kind: [f for f in found if f["kind"] == kind] for kind in UPLOADABLE}
 
 
 def viewable(rel: str) -> Path:
@@ -181,7 +317,9 @@ def viewable(rel: str) -> Path:
     p = _inside(rel)
     if nfc(rel) in [nfc(_rel(b)) for b in _base_paths()]:
         return p
-    if _apps().resolve() in p.parents and p.suffix.lower() in DOC_EXT and kind_of(p.name) in ("resume", "portfolio"):
+    if _apps().resolve() in p.parents and p.suffix.lower() in DOC_EXT and kind_of(p.name) in UPLOADABLE:
+        return p
+    if p.parent.parent.name == "버전기록" and any(p.parent.parent.parent == b.parent.resolve() and p.parent.name == b.stem for b in _base_paths()):
         return p
     raise VersionError(404, "열 수 없는 파일입니다")
 
@@ -225,8 +363,9 @@ def snapshot(doc_rel: str, files: dict, tailor: str, day: str = "") -> dict:
         cells[k] = ", ".join(parts) or "-"
     info = dest / "제출정보.md"
     head = [f"# 제출 정보 ({day})", "", f"- 맞춤 정도: {tailor}", "", "| 종류 | 파일 | 원본 | 원본 수정일 | 해시 |", "|---|---|---|---|---|"]
-    if info.exists():  # 같은 날 두 번 내면 표에 줄만 더한다
-        old = info.read_text(encoding="utf-8").rstrip("\n").splitlines()
+    if info.exists():  # 같은 날 두 번 내면 표에 줄을 더하고 맞춤 정도는 마지막 것으로 바꾼다
+        text = re.sub(r"(?m)^- 맞춤 정도:.*$", f"- 맞춤 정도: {tailor}", info.read_text(encoding="utf-8"), count=1)
+        old = text.rstrip("\n").splitlines()
         info.write_text("\n".join(old + rows) + "\n", encoding="utf-8")
     else:
         info.write_text("\n".join(head + rows) + "\n", encoding="utf-8")
@@ -293,7 +432,7 @@ def overview(posts) -> dict:
     tailored = []
     if _apps().is_dir():
         for folder in sorted(p for p in _apps().iterdir() if p.is_dir()):
-            files = [f for f in _tailored(folder) if f["kind"] in ("resume", "portfolio")]  # 자소서는 공고 상세에서 본다
+            files = [f for f in _tailored(folder) if f["kind"] in UPLOADABLE]  # 자소서는 자소서 화면에서 본다
             if files:
                 p = by_folder.get(folder.name)
                 tailored.append({"folder": folder.name, "company": p["company"] if p else folder.name, "role": p.get("role", "") if p else "",
@@ -380,7 +519,7 @@ def save_version(doc_rel: str, note: str = "") -> dict:
     shutil.copy2(p, d / name)
     items.insert(0, {"file": name, "hash": h, "note": note.strip()[:80], "at": now.strftime("%Y-%m-%d %H:%M")})
     _hist_write(p, items)
-    return {"same": False, "message": f"버전을 저장했어요 · #{h}", "hash": h}
+    return {"same": False, "message": "버전을 저장했어요", "hash": h}
 
 
 def history(doc_rel: str) -> dict:
@@ -409,5 +548,6 @@ def restore(doc_rel: str, file: str) -> dict:
     if not items or items[0]["hash"] != short_hash(p):
         save_version(doc_rel, "되돌리기 전 자동 저장")
     p = p.with_suffix(src.suffix)  # 형식이 다른 옛 버전은 그 형식의 파일로 살린다
-    p.write_bytes(src.read_bytes())  # 수정 시각이 새로 찍혀 지금 쓰는 파일이 된다
-    return {"message": f"되돌렸어요 · #{short_hash(p)} (직전 상태는 기록에 남겨 두었어요)"}
+    p.write_bytes(src.read_bytes())
+    _pick(p)  # 되돌린 파일이 지금 쓰는 파일이 된다
+    return {"message": "되돌렸어요. 직전 상태는 기록에 남겨 두었어요"}

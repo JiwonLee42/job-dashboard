@@ -7,5 +7,6 @@ cd "$(dirname "$0")"
   --icon assets/icon.icns \
   --osx-bundle-identifier io.github.job-dashboard \
   --add-data "static:static" \
+  --add-data "skills:skills" \
   app.py
 echo "완료: dist/job-dashboard.app"

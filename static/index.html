@@ -12,8 +12,17 @@
   <link rel="stylesheet" href="/desk.css">
   <link rel="stylesheet" href="/essay.css">
   <link rel="stylesheet" href="/settings.css">
+  <link rel="stylesheet" href="/mood.css">
 </head>
 <body>
+  <!-- 첫 데이터를 읽는 동안 보이는 화면 -->
+  <div class="splash" id="splash" role="status">
+    <img src="/assets/splash-icon.png" alt="" width="160">
+    <span class="splash-tag">취업준비를 자동화해서 쉽고 빠르게,</span>
+    <b>커리어보드</b>
+    <i class="splash-bar" aria-hidden="true"></i>
+    <span class="splash-msg">커리어를 준비 중이에요</span>
+  </div>
   <svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
       <symbol id="i-calendar" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></symbol>
@@ -49,7 +58,9 @@
       <nav class="nav" aria-label="메인 메뉴">
         <a class="nav-item" href="#/job/now" data-route="job" data-jobtab="now"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 11.5 12 5l8 6.5V19a1 1 0 0 1-1 1h-4v-5H9v5H5a1 1 0 0 1-1-1z"/></svg><span>현황</span></a>
         <a class="nav-item" href="#/job/posts" data-route="job" data-jobtab="posts"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="7.5" width="17" height="12" rx="2.5"/><path d="M9 7.5V6a1.5 1.5 0 0 1 1.5-1.5h3A1.5 1.5 0 0 1 15 6v1.5M3.5 12.5h17"/></svg><span>공고</span></a>
-        <a class="nav-item" href="#/job/docs" data-route="job" data-jobtab="docs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7L18.5 8v11a1.500 1.500 0 0 1-1.500 1.500H7A1.500 1.500 0 0 1 5.500 19V5A1.500 1.500 0 0 1 7 3.500z"/><path d="M9 12.500h6M9 16h4"/></svg><span>서류</span></a>
+        <a class="nav-item" href="#/calendar" data-route="calendar"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17"/></svg><span>캘린더</span></a>
+        <a class="nav-item" href="#/job/docs" data-route="job" data-jobtab="docs"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3.5h7L18.5 8v11a1.500 1.500 0 0 1-1.500 1.500H7A1.500 1.500 0 0 1 5.500 19V5A1.500 1.500 0 0 1 7 3.500z"/><path d="M9 12.500h6M9 16h4"/></svg><span>내 서류</span></a>
+        <a class="nav-item" href="#/job/essay" data-route="job" data-jobtab="essay"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19l1-4L16.500 4.500a2.100 2.100 0 0 1 3 3L9 18zM14.500 6.500l3 3"/></svg><span>자소서</span></a>
         <a class="nav-item" href="#/job/report" data-route="job" data-jobtab="report"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19.500V12M12 19.500V5M19 19.500V9"/></svg><span>리포트</span></a>
       </nav>
       <div class="nav-foot">
@@ -86,7 +97,7 @@
           </div>
         </div>
         <div class="bell-wrap">
-          <button class="bell" id="bellBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="다가오는 마감 알림"><img src="/assets/bell.svg" alt="" width="24" height="24"><img class="bell-dot" id="bellDot" src="/assets/bell-dot.svg" alt="" width="8" height="8" hidden></button>
+          <button class="bell" id="bellBtn" type="button" aria-haspopup="true" aria-expanded="false" aria-label="다가오는 마감 알림"><img src="/assets/bell.svg" alt="" width="24" height="24"><span class="bell-num" id="bellNum" aria-hidden="true" hidden></span></button>
           <div class="pop bell-pop" id="bellPop" hidden></div>
         </div>
       </header>
@@ -102,7 +113,8 @@
           <nav class="jtabs" id="jobTabs" role="tablist" aria-label="취업 화면 나누기">
             <button type="button" role="tab" data-tab="now">현황</button>
             <button type="button" role="tab" data-tab="posts">공고</button>
-            <button type="button" role="tab" data-tab="docs">서류</button>
+            <button type="button" role="tab" data-tab="docs">내 서류</button>
+            <button type="button" role="tab" data-tab="essay">자소서</button>
             <button type="button" role="tab" data-tab="report">리포트</button>
           </nav>
 
@@ -131,9 +143,10 @@
                   <label class="sr" for="intakeText">공고 URL 또는 JD 원문</label>
                   <textarea id="intakeText" rows="2" placeholder="채용 공고 링크나 본문을 붙여넣으세요"></textarea>
                   <div class="cp-bar">
+                    <span class="cp-count" id="intakeCount" role="status"></span>
+                    <button class="cp-manual" id="intakeClear" type="button" hidden>지우기</button>
                     <button class="cp-manual" id="intakeManual" type="button">직접 입력</button>
-                    <button class="cp-ai" id="intakeAi" type="button" hidden>AI로 분석</button>
-                    <button class="btn btn-primary cp-go" id="intakeBtn" type="submit">등록하기</button>
+                    <button class="btn btn-primary cp-go" id="intakeBtn" type="submit">분석</button>
                   </div>
                 </form>
                 <p class="cp-sub" id="intakeSub"></p>
@@ -142,10 +155,10 @@
                   <div class="intake-result" id="intakeResult" hidden></div>
                 </div>
               </section>
-              <section class="card ask" id="ask" aria-labelledby="askTitle" hidden>
-                <h2 id="askTitle">결과가 나왔나요?</h2>
-                <div id="askList"></div>
-              </section>
+              <section class="card next" id="next" aria-label="다음 할 일" hidden></section>
+              <div id="docsBanner" class="docs-banner" hidden></div>
+              <div id="sampleNow" hidden></div>
+              <div class="desk-cols">
               <section class="card dk-list" aria-label="지원 현황">
             <section class="dk-pane" data-seg="schedule" id="schedule" aria-labelledby="scheduleTitle">
               <div class="card-h">
@@ -156,7 +169,7 @@
               </div>
               <div class="card-b">
                 <div class="ruler-wrap" id="rulerWrap">
-                  <div class="ag" id="cols"></div>
+                  <div class="ag" id="cols"><div class="skel" aria-hidden="true"><i></i><i></i><i></i></div></div>
                 </div>
                 <p class="hint" id="rangeHint" hidden></p>
                 <p class="empty-note" id="scheduleEmpty" hidden></p>
@@ -183,18 +196,21 @@
             </div>
           </section>
               </section>
+              <section class="card ask" id="ask" aria-label="확인이 필요한 공고" hidden>
+                <div id="askList"></div>
+              </section>
+              </div>
             </div>
-            <aside class="desk-side" id="deskSide" aria-label="선택한 공고"></aside>
           </div>
 
 
           <section class="card" data-tab="report" id="report" aria-labelledby="reportTitle">
-            <div class="card-h"><div><h2 id="reportTitle">누적 리포트</h2><p class="card-sub">지원 기록·제출본·경험·문항을 합쳐 본 숫자</p></div></div>
-            <div class="card-b" id="reportBody"></div>
+            <div class="card-h"><div><h2 id="reportTitle">누적 리포트</h2></div></div>
+            <div class="card-b" id="reportBody"><div class="skel" aria-hidden="true"><i></i><i></i><i></i></div></div>
           </section>
 
           <div class="grid grid-1-1" data-tab="report">
-            <section class="card" aria-labelledby="stageTitle">
+            <section class="card" aria-labelledby="stageTitle" hidden>
               <div class="card-h"><h2 id="stageTitle">단계별 현황</h2></div>
               <div class="card-b">
                 <div class="stagebar" id="stagebar" role="group" aria-label="단계별 공고 수"></div>
@@ -203,12 +219,12 @@
             </section>
 
             <section class="card" aria-labelledby="funnelTitle">
-              <div class="card-h"><div><h2 id="funnelTitle">지원 퍼널</h2><p class="card-sub">공고를 찾은 뒤 통과까지 얼마나 왔나</p></div></div>
+              <div class="card-h"><div><h2 id="funnelTitle">지원 통계</h2></div></div>
               <div class="card-b"><ul class="progress-list" id="funnel"></ul></div>
             </section>
           </div>
 
-          <section class="card" data-tab="report" aria-labelledby="passTitle">
+          <section class="card" data-tab="report" aria-labelledby="passTitle" hidden>
             <div class="card-h"><div><h2 id="passTitle">서류 통과율</h2><p class="card-sub" id="passSub"></p></div></div>
             <div class="card-b">
               <div class="pass-grid">
@@ -222,25 +238,26 @@
               <h2 id="ledgerTitle">공고 <span class="count" id="total"></span></h2>
               <div class="sgb-group" id="ledgerView" role="group" aria-label="보기">
                 <button type="button" class="sgb" data-view="board" aria-pressed="true">칸반</button>
-                <button type="button" class="sgb" data-view="table" aria-pressed="false">표</button>
+                <button type="button" class="sgb" data-view="table" aria-pressed="false">현황</button>
                 <button type="button" class="sgb" data-view="timeline" aria-pressed="false">타임라인</button>
               </div>
             </div>
             <div class="toolbar"><div class="filters" id="filters" role="group" aria-label="단계 필터"></div></div>
             <div class="table" id="rows" role="table" aria-label="공고 목록"></div>
-            <div class="board" id="board" hidden></div>
+            <div class="board" id="board" hidden><div class="skel" aria-hidden="true"><i></i><i></i><i></i></div></div>
             <div class="tline" id="timeline" hidden></div>
             <p class="empty" id="empty" hidden>조건에 맞는 공고가 없습니다. 필터를 “전체”로 바꿔보세요.</p>
+            <div id="samplePosts" hidden></div>
           </section>
 
           <section class="card" data-tab="docs" id="versions" aria-labelledby="versionsTitle">
-            <div class="card-h"><div><h2 id="versionsTitle">내 서류</h2><p class="card-sub" id="versionsSub"></p></div></div>
+            <div class="card-h"><div><h2 id="versionsTitle">내 서류</h2><p class="card-sub">포트폴리오, 이력서를 버전별로 관리해보세요</p></div></div>
             <div class="card-b" id="versionsBody"><p class="empty-note">불러오는 중…</p></div>
           </section>
 
-          <section class="card" data-tab="docs" id="bank" aria-labelledby="bankTitle">
-            <div class="card-h"><div><h2 id="bankTitle">경험·문항 은행</h2><p class="card-sub" id="bankSub">어떤 경험을 어느 공고에 썼는지, 비슷한 자소서 문항은 무엇인지</p></div></div>
-            <div class="card-b" id="bankBody"><p class="empty-note">불러오는 중…</p></div>
+          <section class="card" data-tab="essay" id="essays" aria-labelledby="essaysTitle">
+            <div class="card-h"><div><h2 id="essaysTitle">자소서</h2><p class="card-sub">공고를 고르면 문항이 보여요</p></div></div>
+            <div class="card-b es-board"><div class="es-strip"><button type="button" class="es-nav" data-dir="-1" aria-label="이전 공고">‹</button><div class="es-posts" id="essayPosts"></div><button type="button" class="es-nav" data-dir="1" aria-label="다음 공고">›</button></div><div class="es-host" id="essayQs"></div></div>
           </section>
 
           <section class="card" data-tab="posts" id="log" aria-labelledby="logTitle">
@@ -269,7 +286,7 @@
         <input id="addCat" type="text" maxlength="20" autocomplete="off" placeholder="직접 입력 (비워도 됩니다)" aria-label="분류 직접 입력">
       </div>
       <label class="fld"><span>날짜</span><input id="addDate" type="date"></label>
-      <label class="chk" hidden><input id="addNoDate" type="checkbox"> 기한 없음 (날짜를 정하지 않고 ‘기한 없음’ 목록에 넣기)</label>
+      <label class="chk"><input id="addNoDate" type="checkbox"> 날짜 없이 넣기</label>
       <div class="dlg-actions">
         <button type="button" class="btn" id="addCancel">취소</button>
         <button type="submit" class="btn btn-primary" id="addSubmit">추가</button>
@@ -330,6 +347,7 @@
     <aside class="pd-panel" id="pdPanel" role="dialog" aria-modal="true" aria-labelledby="pdTitle" tabindex="-1"></aside>
   </div>
   <script src="/js/core.js"></script>
+  <script src="/js/sample.js"></script>
   <script src="/js/job.js"></script>
   <script src="/js/study.js"></script>
   <script src="/js/plan.js"></script>
@@ -343,7 +361,9 @@
   <script src="/js/intake.js"></script>
   <script src="/js/essay.js"></script>
   <script src="/js/posting.js"></script>
+  <script src="/js/doclines.js"></script>
   <script src="/js/docs.js"></script>
+  <script src="/js/starter.js"></script>
   <script src="/js/settings.js"></script>
   <script src="/js/focus.js"></script>
   <script src="/js/main.js"></script>

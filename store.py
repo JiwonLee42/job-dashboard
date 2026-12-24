@@ -96,7 +96,8 @@ def set_state(pid: str, state: str, tailor_cells=None) -> str:
     return f"{p['company']} · 상태를 바꿨어요"
 
 
-EDITABLE = ("company", "role", "deadline_date", "deadline_time", "rolling", "employment", "location", "stack", "summary", "next", "url")
+EDITABLE = ("company", "role", "deadline_date", "deadline_time", "rolling", "employment", "location", "stack", "summary", "next", "url",
+            "duties", "qualifications", "preferred", "expected_questions")
 
 
 def update(pid: str, fields: dict) -> str:
@@ -107,6 +108,8 @@ def update(pid: str, fields: dict) -> str:
     if p is None:
         raise StoreError(404, "공고를 찾지 못했어요")
     _check(fields)
+    if fields.get("rolling") and not fields.get("deadline_date"):  # 상시모집으로 바꾸면 예전 마감일을 지운다
+        fields = {**fields, "deadline_date": None, "deadline_time": None}
     changed = []
     for k, v in fields.items():
         if k in EDITABLE and p.get(k) != v:
@@ -137,11 +140,15 @@ def as_posting(p: dict) -> dict:
     else:
         deadline = {"kind": "unknown", "date": None, "time": None, "unconfirmed": True}
     from parse import norm
+    import essay
+    started = essay.started()
     state = p.get("state", "none")
     detail = edit.ACTIONS[state] if state in STAGE_OF and state != "reset" else None
     state = STAGE_OF.get(state, state)
     return {
-        "key": p["id"], "company": p["company"], "role": p["role"], "analysis": "", "essay": "", "essayLevel": 0,
+        "key": p["id"], "company": p["company"], "role": p["role"], "analysis": "", "essay": "작성 중" if p["id"] in started else "미착수", "essayLevel": int(p["id"] in started),
+        "rolling": bool(p.get("rolling")),
+        **{k: p.get(k) or [] for k in ("duties", "qualifications", "preferred", "expected_questions")},
         "portfolio": "", "submit": {"none": "", "submitted": "제출 완료", "passed": "서류 합격", "rejected": "탈락",
                                      "dropped": "지원 제외", "skipped": "지원 안 함"}.get(state, "") if not detail else detail["submit"],
         "submitState": state, "next": detail["next"] if detail else p.get("next") or "", "doc": None, "docs": {}, "url": p.get("url"),
