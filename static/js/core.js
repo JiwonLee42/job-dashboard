@@ -64,14 +64,33 @@ function isoWeek(d) {
 }
 const weekKey = (d) => { const w = isoWeek(d); return `${w.year}-W${String(w.week).padStart(2, "0")}`; };
 
+/* ---------- 놓친 오류 ---------- */
+
+/* 어디서도 처리하지 않은 오류는 창 하나로 알린다. 서버의 같은 안내와 연결 끊김도 여기로 온다 */
+const CRASH = "처리하지 못했어요. 앱을 껐다가 다시 켜 주세요";
+function crashed() {
+  if (document.querySelector("dialog.dlg-crash")) return;
+  const d = document.createElement("dialog");
+  d.className = "dlg dlg-settings dlg-crash";
+  d.setAttribute("role", "alertdialog");
+  d.setAttribute("aria-label", "오류 안내");
+  d.innerHTML = `<p>${CRASH}</p><div class="dlg-actions"><button type="button" class="btn btn-primary">확인</button></div>`;
+  d.querySelector("button").onclick = () => d.close();
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d);
+  d.showModal();
+}
+const ignorable = (e) => /ResizeObserver/.test((e && e.message) || "") || (e && e.name === "AbortError");
+window.addEventListener("error", (e) => { if (!ignorable(e)) crashed(); });
+window.addEventListener("unhandledrejection", (e) => { if (!ignorable(e.reason)) crashed(); });
+
 /* ---------- 서버에 쓰기 ---------- */
 
 async function api(path, body) {
-  const res = await fetch(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Dashboard": "1" },
-    body: JSON.stringify(body || {}),
-  });
+  let res;
+  try {
+    res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json", "X-Dashboard": "1" }, body: JSON.stringify(body || {}) });
+  } catch (e) { throw new Error(CRASH); }
   let data = {};
   try { data = await res.json(); } catch (e) { /* 본문이 JSON이 아니면 상태 문구를 쓴다 */ }
   if (!res.ok) throw new Error(data.error || res.statusText || "요청에 실패했습니다");
@@ -84,7 +103,20 @@ let toastTimer;
 function hideToast() { const el = $("#toast"); if (el) el.hidden = true; }
 
 // actions: 되돌리기 말고도 눌러서 이동할 수 있는 단추들 — [{ label, onclick }]
+/* 무료 분석을 다 쓴 건 지나가는 알림이 아니라 확인하고 닫는 창으로 알린다 */
+function usedUp() {
+  if (document.querySelector("dialog.dlg-usedup")) return;
+  const d = h("dialog", { class: "dlg dlg-settings dlg-usedup", role: "alertdialog", "aria-label": "무료 분석 안내" },
+    h("p", null, "오늘 무료 분석 3번을 다 썼어요. 내일 다시 하거나 설정에서 내 키를 넣어 주세요"),
+    h("div", { class: "dlg-actions" }, h("button", { type: "button", class: "btn btn-primary", onclick: () => d.close() }, "확인")));
+  d.addEventListener("close", () => d.remove());
+  document.body.append(d);
+  d.showModal();
+}
+
 function toast(message, { error = false, undo = null, actions = [] } = {}) {
+  if (error && /무료 분석.*다 썼/.test(message)) return usedUp();
+  if (error && message === CRASH) return crashed();
   let el = $("#toast");
   if (!el) {
     el = h("div", { id: "toast", class: "toast", role: "status", "aria-live": "polite" });

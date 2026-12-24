@@ -131,10 +131,18 @@ def _deadline(text: str):
                 cand = date(y, mo, d)
             except ValueError:
                 continue
-            tm = re.search(r"(\d{1,2})\s*[:시]\s*(\d{2})?", seg[seg.find(str(d)):] if str(d) in seg else seg)
+            tm = re.search(r"(오전|오후|낮|밤|[AaPp][Mm])?\s*(\d{1,2})\s*[:시]\s*(\d{2})?\s*분?\s*([AaPp][Mm])?", seg[seg.find(str(d)):] if str(d) in seg else seg)
             hhmm = None
-            if tm and 0 <= int(tm.group(1)) <= 24:
-                hhmm = f"{int(tm.group(1)):02d}:{int(tm.group(2) or 0):02d}"
+            if tm and 0 <= int(tm.group(2)) <= 24:
+                hour, minute = int(tm.group(2)), int(tm.group(3) or 0)
+                half = (tm.group(1) or tm.group(4) or "").lower()
+                if half in ("오후", "밤", "pm") and hour < 12 or half == "낮" and hour < 6:
+                    hour += 12
+                elif half in ("오전", "am") and hour == 12:
+                    hour = 0
+                elif half == "밤" and hour == 12:
+                    hour = 24
+                hhmm = "23:59" if hour == 24 else f"{hour:02d}:{minute:02d}"
             if best is None or cand >= today:
                 best = (cand.isoformat(), hhmm)
                 if cand >= today:

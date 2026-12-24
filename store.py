@@ -65,8 +65,33 @@ def _check(fields: dict) -> None:
                 raise StoreError(400, f"{label} 형식이 올바르지 않아요")
 
 
+def _clean_url(fields: dict) -> None:
+    """링크는 http, https 만 저장한다. javascript: 같은 주소가 링크로 그려지면 누를 때 실행된다."""
+    url = str(fields.get("url") or "").strip()
+    if not url:
+        return
+    if re.match(r"(?i)[\w-]+(\.[\w-]+)+(/|\?|$)", url):
+        url = "https://" + url
+    if not re.match(r"(?i)https?://", url):
+        raise StoreError(400, "링크는 http 또는 https 주소만 넣을 수 있어요")
+    fields["url"] = url
+
+
+def _taken(company: str, role: str, pid: str = "") -> bool:
+    """다른 공고가 같은 이름이면 화면에서 하나로 합쳐져 사라지므로 저장하지 않는다."""
+    import parse
+    name = parse.norm(f"{company} / {role}")
+    others = [(p["id"], p["company"], p["role"]) for p in load()]
+    try:
+        others += [(p["id"], p["company"], p["role"]) for p in parse.build()["postings"]]
+    except OSError:  # 대시보드 md 가 없으면 앱에 저장한 공고만 본다
+        pass
+    return any(i != pid and parse.norm(f"{c} / {r}") == name for i, c, r in others)
+
+
 def add(fields: dict) -> dict:
     _check({"company": None, "role": None, **fields})
+    _clean_url(fields)
     items = load()
     dup = next((p for p in items if p["company"] == fields["company"] and p["role"] == fields["role"]), None)
     if dup:
@@ -108,6 +133,10 @@ def update(pid: str, fields: dict) -> str:
     if p is None:
         raise StoreError(404, "공고를 찾지 못했어요")
     _check(fields)
+    _clean_url(fields)
+    company, role = fields.get("company", p["company"]), fields.get("role", p["role"])
+    if (company, role) != (p["company"], p["role"]) and _taken(company, role, pid):
+        raise StoreError(409, f"이미 있는 공고예요: {company} · {role}")
     if fields.get("rolling") and not fields.get("deadline_date"):  # 상시모집으로 바꾸면 예전 마감일을 지운다
         fields = {**fields, "deadline_date": None, "deadline_time": None}
     changed = []

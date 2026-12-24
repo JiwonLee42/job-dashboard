@@ -311,6 +311,71 @@ await test('서류를 고치고 저장하면 고친 글이 남는다', async () 
   ok(r.includes('changed'), `저장한 글 ${r}`);
 });
 
+await test('파일을 여러 개 놓으면 올리지 않고 알려 준다', async () => {
+  await size(1360, 850); await open('docs');
+  const r = await js(`const dt=new DataTransfer(); dt.items.add(new File(['a'],'resume.md')); dt.items.add(new File(['b'],'portfolio.md'));
+    document.body.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:dt})); await new Promise(r=>setTimeout(r,500));
+    return [document.querySelectorAll('dialog[open]').length, document.body.textContent.includes('한 번에 하나만')]`);
+  ok(r[0] === 0 && r[1], `끌어 놓기 ${r}`);
+});
+
+await test('무료 분석을 다 쓰면 확인 버튼 하나짜리 창이 뜬다', async () => {
+  await open();
+  const r = await js(`toast('오늘 무료 분석 3번을 다 썼어요', { error: true }); await new Promise(r=>setTimeout(r,200));
+    const d=document.querySelector('.dlg-usedup[open]'), n=d?[...d.querySelectorAll('button')].map(b=>b.textContent):[]; const t=d?.querySelector('p').textContent;
+    d?.querySelector('button').click(); await new Promise(r=>setTimeout(r,200));
+    return [n.join(), t, !!document.querySelector('.dlg-usedup')]`);
+  ok(r[0] === '확인' && r[1].includes('내 키를 넣어') && !r[2], `안내 창 ${r}`);
+});
+
+await test('가이드의 서류 보기는 어느 화면에서든 서류로 간다', async () => {
+  await size(1360, 850); await open(); await js(`location.hash='#/calendar'`); await sleep(400);
+  const r = await js(`const w=ms=>new Promise(r=>setTimeout(r,ms)); Guide.open(); await w(600);
+    [...document.querySelectorAll('dialog[open] button')].find(b=>b.textContent==='서류 보기').click(); await w(500); return location.hash`);
+  ok(r === '#/job/docs', `이동 ${r}`);
+});
+
+await test('직접 등록한 공고는 메뉴에서 삭제할 수 있고 긴 본문도 받는다', async () => {
+  await open('posts');
+  const r = await js(`const w=ms=>new Promise(r=>setTimeout(r,ms));
+    await api('/api/posting/add', { company:'지울회사', role:'백엔드' }); await App.reload('job'); await w(500);
+    [...document.querySelectorAll('[aria-label="지울회사 처리"]')][0].click(); await w(200);
+    [...document.querySelectorAll('#rowMenu button')].find(b=>b.textContent==='공고 삭제').click(); await w(200);
+    [...document.querySelectorAll('.dlg-remove button')].find(b=>b.textContent==='삭제').click(); await w(900);
+    const long = await api('/api/posting/parse', { text: '회사 채용 '.repeat(16000) });
+    return [Job.postings().some(p=>p.company==='지울회사'), !!long]`);
+  ok(!r[0] && r[1], `삭제 ${r}`);
+});
+
+await test('AI 없이 조립한 자소서를 복사하고 줄바꿈도 센다', async () => {
+  await size(1360, 850); await open('posts'); await js(`Detail.open(Job.postings().find(p=>p.doc && !p.deadline.long) || Job.postings().find(p=>p.doc)); await new Promise(r=>setTimeout(r,800)); document.querySelector('.pd-assemble').click(); await new Promise(r=>setTimeout(r,900))`);
+  const r = await js(`const w=ms=>new Promise(r=>setTimeout(r,ms)); const own=[...document.querySelectorAll('button')].find(b=>b.textContent==='직접 작성하기'); own.click(); await w(300);
+    const a=document.querySelector('.es-paper textarea'); a.value='가\\n나'; a.dispatchEvent(new Event('input')); await w(300);
+    let copied=''; navigator.clipboard.writeText=async t=>{copied=t}; const b=document.querySelector('.es-btn-copy'); const off=b.disabled; b.click(); await w(300);
+    return [off, copied.includes('가\\n나'), document.querySelector('.es-paper textarea, .es-paper .es-para') ? document.body.textContent.includes('3자') : false]`);
+  ok(!r[0] && r[1] && r[2], `복사 ${r}`);
+});
+
+await test('어두운 모드에서 고른 메뉴 글자가 바탕과 구분된다', async () => {
+  await open();
+  const r = await js(`setTheme('dark'); await new Promise(r=>setTimeout(r,300)); const s=getComputedStyle(document.querySelector('.sidebar .nav-item.active')); const out=[s.color, s.backgroundColor]; setTheme('light'); return out`);
+  ok(r[0] !== r[1] && r[0] === 'rgb(0, 0, 0)', `색 ${r}`);
+});
+
+await test('분석 문서가 없는 공고에서 분석을 시작할 수 있다', async () => {
+  await open('posts');
+  const r = await js(`const w=ms=>new Promise(r=>setTimeout(r,ms)); const real=fetch; window.fetch=(u,o)=>String(u)==='/api/intake'?Promise.resolve(new Response(JSON.stringify({deepAvailable:true,provider:{mode:'claude-code',connected:true}}))):real(u,o);
+    Detail.open(Job.postings().find(p=>!p.doc)); await w(600); [...document.querySelectorAll('.pd-tabs .sgb')].find(b=>b.textContent.includes('분석')).click(); await w(600);
+    const found=[...document.querySelectorAll('button')].some(b=>b.textContent==='분석하기'); window.fetch=real; return found`);
+  ok(r, '분석하기 버튼이 없다');
+});
+
+await test('처리하지 못한 오류는 창 하나로 알린다', async () => {
+  await open();
+  const n = await js(`window.dispatchEvent(new ErrorEvent('error',{message:'x'})); window.dispatchEvent(new ErrorEvent('error',{message:'y'})); await new Promise(r=>setTimeout(r,400)); const n=document.querySelectorAll('.dlg-crash').length; document.querySelector('.dlg-crash button').click(); return [n, document.querySelectorAll('.dlg-crash').length]`);
+  ok(n[0] === 1, `창 ${n}`);
+});
+
 await test('달을 넘기면 아래 상세도 그 달이 된다', async () => {
   await open(); await js(`location.hash='#/calendar'`); await sleep(500);
   await js(`document.querySelector('#page-calendar [aria-label="다음 달"]').click()`);

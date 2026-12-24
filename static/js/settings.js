@@ -192,7 +192,6 @@ const Settings = (() => {
 const Guide = (() => {
   const KEY = "guideSeen";
   const getJson = async (u) => { try { return await (await fetch(u)).json(); } catch (e) { return null; } };
-  const goTab = (name) => [...document.querySelectorAll("[role=tab]")].find((t) => t.textContent.trim() === name)?.click();
 
   async function state() {
     const [job, ver] = await Promise.all([getJson("/api/job"), getJson("/api/versions")]);
@@ -231,7 +230,7 @@ const Guide = (() => {
         h("b", null, h("span", { class: "gd-num" }, `${i + 1}`), r.title), h("p", null, r.text), r.done ? h("small", null, `✓ ${r.note}`) : null))),
       h("div", { class: "gd-actions" },
         h("button", { type: "button", class: "btn btn-primary", onclick: close(() => Focus.openIntake()) }, "공고 넣기"),
-        h("button", { type: "button", class: "btn", onclick: close(() => goTab("서류")) }, "서류 보기")),
+        h("button", { type: "button", class: "btn", onclick: close(() => { location.hash = "#/job/docs"; }) }, "서류 보기")),
       h("div", { class: "gd-connect" },
         h("div", null, h("b", null, "Claude Code·Codex에 연결하기"), h("p", null, "대화로 공고를 넣고 고칠 수 있어요")),
         h("button", { type: "button", class: "btn btn-primary", onclick: close(() => Settings.open("talk")) }, "MCP 연결")));
@@ -325,7 +324,7 @@ const Manual = (() => {
       : pre.found ? h("p", { class: "st-note" }, "읽은 값을 확인하고 등록해 주세요") : null;
     const msg = h("span", { class: "st-msg st-need", role: "alert" });
     const d = h("dialog", { class: "dlg dlg-settings", oninput: () => check() }, h("h2", null, onDone || (id && need.length) ? "몇 가지만 더 알려 주세요" : id ? "공고 수정" : "공고 등록"), found,
-      pre.left === 0 || pre.notice ? h("p", { class: "st-note st-need", role: "status" }, pre.left === 0 ? "오늘 무료 분석 3회를 다 썼어요. 내일 다시 쓸 수 있어요" : pre.notice) : null,
+      pre.notice && !/무료 분석.*다 썼/.test(pre.notice) ? h("p", { class: "st-note st-need", role: "status" }, pre.notice) : null,
       f("회사 *", company), f("직무 *", role), f("마감일", h("div", { class: "mn-dt" }, date, time)),
       f("", h("label", { class: "st-check" }, rolling, h("span", null, "상시모집이에요"))), f("링크", url),
       h("div", { class: "dlg-actions" }, msg, h("button", { type: "button", class: "btn", onclick: () => d.close() }, "취소"),

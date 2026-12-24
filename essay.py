@@ -4,6 +4,7 @@
 - 사용자가 버튼을 누를 때만 보낸다. 보내는 것은 화면의 프롬프트(문항, 공고 요약, 고른 문단, 규칙)뿐이다.
 - Claude Code 는 도구 없이 빈 폴더에서 돌려 내 문서를 읽거나 고칠 수 없게 한다.
 """
+import hashlib
 import json
 import os
 import subprocess
@@ -59,15 +60,18 @@ def _update(key: str, values: dict):
 
 
 def _key(body: dict) -> str:
-    key = str(body.get("key", "")).strip()[:400]
+    key = str(body.get("key", "")).strip()
     if not key:
         raise EssayError(400, "어느 문항인지 알 수 없어요")
+    if len(key) > 400:  # 잘라 쓰면 앞부분이 같은 긴 문항끼리 덮어쓴다
+        key = key[:350] + "#" + hashlib.sha1(key.encode()).hexdigest()
     return key
 
 
 def get(body: dict) -> dict:
     key = _key(body)
-    d, job = _read().get(key, {}), _jobs.get(key, {})
+    saved = _read()
+    d, job = saved.get(key) or saved.get(str(body.get("key", "")).strip()[:400], {}), _jobs.get(key, {})  # 예전에 잘라서 저장한 것도 읽는다
     return {"ids": d.get("ids"), "texts": d.get("texts", {}), "result": d.get("result", ""), "source": d.get("source", ""),
             "status": job.get("status", ""), "error": job.get("error", ""), "questions": d.get("questions", []),
             "seconds": round(time.time() - job["started"]) if job else 0}

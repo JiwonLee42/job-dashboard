@@ -16,7 +16,7 @@ const Essay = (() => {
   ].join("\n");
   const num = (v) => Number(String(v || "").replace(/[^\d]/g, "")) || 0;
   const fmt = (n) => n.toLocaleString("ko-KR");
-  const count = (t) => t.replace(/[\r\n]/g, "").length;
+  const count = (t) => t.replace(/\r\n/g, "\n").length; // 지원 화면은 줄바꿈도 글자로 세는 곳이 있어 넘치지 않게 함께 센다
   const ask = (q) => q.question || q.title || "";
   const squash = (t) => t.replace(/[\s.,!?'"“”‘’]/g, "");
   const icon = (d) => { const s = h("span", { class: "es-ic", "aria-hidden": "true" }); s.innerHTML = `<svg viewBox="0 0 24 24"><path d="${d}"/></svg>`; return s; };
@@ -37,7 +37,7 @@ const Essay = (() => {
   }
 
   function prompt({ q, p, d, picked, rules, inApp, analysis }) {
-    const limit = num(q.limit), total = picked.reduce((s, b) => s + b.chars, 0);
+    const limit = num(q.limit), total = count(picked.map((b) => b.text).join("\n\n"));
     return [
       "아래 자소서 문항에 쓸 내 문단들이다. 지원 직무의 채용 담당자가 읽는다고 생각하고, 하나의 답변으로 읽히게 이어줘.",
       "", "[문항]", ask(q),
@@ -195,7 +195,7 @@ const Essay = (() => {
 
     function paintMeter() {
       const showResult = view === "result", running = status === "running";
-      const total = showResult ? (running ? 0 : count(result)) : picked.reduce((s, b) => s + b.chars, 0), over = limit && total > limit;
+      const total = showResult ? (running ? 0 : count(result)) : count(draft()), over = limit && total > limit;
       meter.className = `es-meter${over ? " over" : ""}`;
       meter.replaceChildren(h("span", null, limit ? `${fmt(total)} / ${fmt(limit)}자` : `${fmt(total)}자`),
         ...(limit ? [h("span", { class: "wt", "aria-hidden": "true" }, h("i", { style: `width:${Math.min(100, (total / limit) * 100)}%` }))] : []),
@@ -218,7 +218,7 @@ const Essay = (() => {
       const edit = h("button", { type: "button", class: "es-btn es-btn-prompt", "aria-expanded": String(!ruleBox.hidden), onclick: () => { ruleBox.hidden = !ruleBox.hidden; paintPaper(); if (!ruleBox.hidden) rules.focus(); } }, ruleBox.hidden ? "프롬프트 수정하기" : "프롬프트 닫기");
       foot.replaceChildren(edit, ...(showResult
         ? [h("button", { type: "button", class: "es-btn", disabled: running || null, onclick: () => copy(result, "본문을 복사했어요") }, "본문 복사"), ask("AI로 다시 요청하기")]
-        : [h("button", { type: "button", class: "es-btn", onclick: writeOwn }, "직접 작성하기"), ask("AI로 작성 요청하기")]));
+        : [h("button", { type: "button", class: "es-btn", onclick: writeOwn }, "직접 작성하기"), h("button", { type: "button", class: "es-btn es-btn-copy", disabled: !picked.length || null, onclick: () => copy(draft(), "본문을 복사했어요") }, "본문 복사"), ask("AI로 작성 요청하기")]));
     }
 
     const paint = () => { paintSource(); paintPaper(); };
@@ -251,7 +251,8 @@ const Essay = (() => {
     async function load(next) {
       const at = ++turn; clearTimeout(timer); flush();
       let blocks, saved;
-      const nextKey = `${p.id}|${ask(next)}`;
+      const twin = questions.slice(0, Math.max(0, questions.indexOf(next))).filter((x) => ask(x) === ask(next)).length;
+      const nextKey = `${p.id}|${ask(next)}${twin ? `|${twin}` : ""}`;
       try {
         [blocks, saved] = await Promise.all([fetch(`/api/blocks?question=${encodeURIComponent(ask(next))}`).then((r) => { if (!r.ok) throw new Error("문단을 읽지 못했어요"); return r.json(); }), api("/api/essay/get", { key: nextKey })]);
       } catch (e) { toast(e.message, { error: true }); return false; }

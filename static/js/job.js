@@ -512,6 +512,21 @@ const Job = (() => {
     Manual.open({ company: p.company, role: p.role, url: p.url, deadline_date: dl.long ? null : dl.date, deadline_time: dl.long ? null : dl.time, rolling: p.rolling }, { id: p.id });
   }
 
+  /* 직접 등록한 공고는 언제든 지울 수 있다. 지우면 되돌릴 수 없어 한 번 묻는다 */
+  function askRemove(p) {
+    const d = h("dialog", { class: "dlg dlg-settings dlg-remove", "aria-label": "공고 삭제" },
+      h("h2", null, "이 공고를 삭제할까요?"), h("p", null, `${p.company} · ${p.role}. 삭제하면 되돌릴 수 없어요`),
+      h("div", { class: "dlg-actions" }, h("button", { type: "button", class: "btn", onclick: () => d.close() }, "취소"),
+        h("button", { type: "button", class: "btn btn-primary", onclick: async (e) => {
+          e.currentTarget.disabled = true;
+          try { const r = await api("/api/posting/remove", { id: p.id }); toast(r.message); d.close(); await App.reload("job"); }
+          catch (err) { toast(err.message, { error: true }); d.close(); }
+        } }, "삭제")));
+    d.addEventListener("close", () => d.remove());
+    document.body.append(d);
+    d.showModal();
+  }
+
   function openMenu(btn, p) {
     if (menuFor === btn) return closeMenu(true);
     closeMenu(false);
@@ -527,7 +542,8 @@ const Job = (() => {
     }
     menu.replaceChildren(h("p", { class: "menu-title" }, `${p.company} · ${p.role}`),
       p.editable ? h("button", { type: "button", role: "menuitem", onclick: () => { closeMenu(false); editPosting(p); } }, h("span", null, "공고 수정")) : "",
-      ...menuItems(p).map((it) => h("button", { type: "button", role: "menuitem", onclick: () => { closeMenu(false); applyStatus(p, it.action); } }, h("span", null, it.label), it.hint && h("small", null, it.hint))));
+      ...menuItems(p).map((it) => h("button", { type: "button", role: "menuitem", onclick: () => { closeMenu(false); applyStatus(p, it.action); } }, h("span", null, it.label), it.hint && h("small", null, it.hint))),
+      String(p.id).startsWith("db:") ? h("button", { type: "button", role: "menuitem", onclick: () => { closeMenu(false); askRemove(p); } }, h("span", null, "공고 삭제")) : "");
     menu.hidden = false;
     const r = btn.getBoundingClientRect(), w = menu.offsetWidth, hgt = menu.offsetHeight;
     menu.style.left = `${Math.max(8, Math.min(r.right - w, innerWidth - w - 8))}px`;
@@ -674,7 +690,7 @@ const Job = (() => {
 
   function dueChip(p) {
     const end = deadlineEnd(p);
-    if (p.deadline && p.deadline.long) return h("span", { class: "bc-due" }, "상시 모집");
+    if (p.deadline && p.deadline.long) return h("span", { class: "bc-due" }, p.deadline.rolling ? "상시 모집" : "마감 미정");
     if (!end) return h("span", { class: "bc-due" }, p.deadline && p.deadline.label ? p.deadline.label : "마감 미정");
     const days = dayDiff(end, state.now);
     return h("span", { class: `bc-due${days >= 0 && days <= 7 ? " soon" : ""}` }, days < 0 ? `${end.getMonth() + 1}/${end.getDate()} 마감` : `${whenWord(days)} · ${end.getMonth() + 1}/${end.getDate()}`);

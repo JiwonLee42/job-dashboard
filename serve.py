@@ -59,7 +59,7 @@ if sys.stdout:
 
 STATIC = (Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent)) / "static").resolve()  # 앱으로 묶으면 _MEIPASS 안에 있다
 DOC_ROOTS = [parse.ROOT / "00_마스터_현황", parse.ROOT / "01_portfolio", parse.ROOT / "02_applications"]
-MAX_BODY = 65536  # 한글 300줄을 한 번에 붙여넣어도 들어가도록
+MAX_BODY = 1_048_576  # 긴 공고 본문과 문단을 많이 고친 자소서도 한 번에 받는다
 TOKEN = ""  # app.py 가 실행할 때마다 새로 만든다
 COOKIE = "cb_token"
 
@@ -145,7 +145,7 @@ def _submit(b):
     files = b.get("files") or {}
     cells = None
     if any(files.get(k) for k in ("resume", "portfolio", "career", "essay")):
-        snap = versions.snapshot(str(b.get("doc") or ""), files, str(b.get("tailor", "")))
+        snap = versions.snapshot(str(b.get("doc") or ""), files, str(b.get("tailor", "")), name=str(b.get("name") or ""))
         cells = [snap["resume"], snap["portfolio"], snap["tailor"]]
     elif b.get("tailor") in versions.TAILOR:
         cells = ["-", "-", str(b["tailor"])]
@@ -284,7 +284,7 @@ POST_API = {
     "/api/docs/upload": lambda b: versions.upload(str(b.get("kind", "")), str(b.get("name", "")), str(b.get("data", "")), str(b.get("label", "")), bool(b.get("auto"))),
     "/api/versions/rename": lambda b: versions.rename_version(str(b.get("doc", "")), str(b.get("file", "")), str(b.get("name", ""))),
     "/api/llm/models": lambda b: {"models": llm.models(str(b.get("preset", "")))},
-    "/api/posting/parse": lambda b: relay.parse(str(b.get("text", ""))),
+    "/api/posting/parse": lambda b: relay.parse(intake.fits(str(b.get("text", "")))),
     "/api/posting/update": lambda b: {"message": store.update(str(b["id"]), {k: b.get(k) for k in ("company", "role", "deadline_date", "deadline_time", "rolling", "url") if k in b})},
     "/api/posting/add": lambda b: {"posting": _add_posting(b)},
     "/api/posting/reanalyze": lambda b: {"message": _reanalyze(b)},
@@ -402,7 +402,7 @@ class Handler(BaseHTTPRequestHandler):
         rel = "index.html" if url.path == "/" else url.path.lstrip("/")
         target = (STATIC / rel).resolve()
         if STATIC not in target.parents or not target.is_file():
-            return self._send(404, "찾을 수 없습니다.".encode("utf-8"), "text/plain; charset=utf-8")
+            return self._send(404, (STATIC / "404.html").read_bytes(), "text/html; charset=utf-8")
         ctype = mimetypes.guess_type(target.name)[0] or "application/octet-stream"
         if ctype.startswith("text/") or ctype.endswith("javascript"):
             ctype += "; charset=utf-8"
@@ -429,7 +429,9 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError:
             length = -1
         limit = versions.UPLOAD_MAX * 4 // 3 + 1024 if urlparse(self.path).path == "/api/docs/upload" else MAX_BODY  # 파일은 base64 로 온다
-        if not 0 < length <= limit:
+        if length > limit:
+            return self._json(413, {"ok": False, "error": "내용이 너무 길어요. 필요한 부분만 남겨서 다시 넣어 주세요"})
+        if not 0 < length:
             return self._json(400, {"ok": False, "error": "요청 형식이 올바르지 않습니다"})
         try:
             body = json.loads(self.rfile.read(length))
@@ -442,6 +444,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(exc.status, {"ok": False, "error": str(exc)})
         except OSError as exc:
             return self._json(500, {"ok": False, "error": f"파일을 쓰지 못했습니다: {exc}"})
+        except Exception as exc:  # 예상하지 못한 오류도 연결을 끊지 않고 안내를 보낸다
+            return self._json(500, {"ok": False, "error": _hide(exc)})
         self._json(200, {"ok": True, **result})
 
     def _doc(self, rel: str, area: str):

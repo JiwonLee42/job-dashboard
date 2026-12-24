@@ -1,0 +1,234 @@
+/* 색·글자 크기·여백·반경의 실제 값은 이 파일에만 둔다 */
+:root {
+  /* 색 */
+  --c-000: #000;
+  --c-0868b3: #0868b3;
+  --c-0a1226: #0a1226;
+  --c-0b2234: #0b2234;
+  --c-0c151d: #0c151d;
+  --c-0e0e0f: #0e0e0f;
+  --c-0f1a23: #0f1a23;
+  --c-0f3659: #0f3659;
+  --c-101b25: #101b25;
+  --c-12382a: #12382a;
+  --c-13203a: #13203a;
+  --c-143046: #143046;
+  --c-146c43: #146c43;
+  --c-161618: #161618;
+  --c-16306b: #16306b;
+  --c-17232e: #17232e;
+  --c-17344a: #17344a;
+  --c-1b2a55: #1b2a55;
+  --c-1d1d21: #1d1d21;
+  --c-1d5378: #1d5378;
+  --c-1f63f0: #1f63f0;
+  --c-222225: #222225;
+  --c-2447c7: #2447c7;
+  --c-2f5470: #2f5470;
+  --c-2f86c8: #2f86c8;
+  --c-2f8fd6: #2f8fd6;
+  --c-2f9d6a: #2f9d6a;
+  --c-35353a: #35353a;
+  --c-3a3f63: #3a3f63;
+  --c-3a4a80: #3a4a80;
+  --c-3d2c10: #3d2c10;
+  --c-3f6280: #3f6280;
+  --c-3f8cff: #3f8cff;
+  --c-434c55: #434c55;
+  --c-4b5563: #4b5563;
+  --c-54aaff: #54aaff;
+  --c-55555c: #55555c;
+  --c-55b9f3: #55b9f3;
+  --c-6b7280: #6b7280;
+  --c-6c9cf5: #6c9cf5;
+  --c-6fd3ff: #6fd3ff;
+  --c-7b61d9: #7b61d9;
+  --c-7d8791: #7d8791;
+  --c-7fe0ac: #7fe0ac;
+  --c-9a5b00: #9a5b00;
+  --c-9d9da3: #9d9da3;
+  --c-9dcfee: #9dcfee;
+  --c-a6aec1: #a6aec1;
+  --c-a9bcff: #a9bcff;
+  --c-aab1bf: #aab1bf;
+  --c-b3362b: #b3362b;
+  --c-b3cddd: #b3cddd;
+  --c-b42318: #b42318;
+  --c-c3cdf0: #c3cdf0;
+  --c-c3d3e2: #c3d3e2;
+  --c-c8c8cc: #c8c8cc;
+  --c-cfeafb: #cfeafb;
+  --c-d5dcf5: #d5dcf5;
+  --c-d64545: #d64545;
+  --c-d92d20: #d92d20;
+  --c-d9803a: #d9803a;
+  --c-dbe8fd: #dbe8fd;
+  --c-e2e6ff: #e2e6ff;
+  --c-e3f5ea: #e3f5ea;
+  --c-e6e6e8: #e6e6e8;
+  --c-e6f1f8: #e6f1f8;
+  --c-e6f1ff: #e6f1ff;
+  --c-e6f4fb: #e6f4fb;
+  --c-e8eeff: #e8eeff;
+  --c-e9656d: #e9656d;
+  --c-ef6b73: #ef6b73;
+  --c-f0f8fd: #f0f8fd;
+  --c-f1f1ff: #f1f1ff;
+  --c-f3f9ff: #f3f9ff;
+  --c-f4f8fb: #f4f8fb;
+  --c-f4f9fc: #f4f9fc;
+  --c-f9f9fb: #f9f9fb;
+  --c-ff8a80: #ff8a80;
+  --c-ff9d92: #ff9d92;
+  --c-ffb4ab: #ffb4ab;
+  --c-ffcc80: #ffcc80;
+  --c-fff: #fff;
+  --c-fff1dc: #fff1dc;
+  --c-rgb-0-0-0-p4: rgb(0 0 0 / .4);
+  --c-rgb-30-45-90-p06: rgb(30 45 90 / .06);
+  --c-rgb-30-45-90-p08: rgb(30 45 90 / .08);
+  --c-rgb-30-45-90-p10: rgb(30 45 90 / .10);
+  --c-rgb-30-45-90-p16: rgb(30 45 90 / .16);
+  --c-rgba-0-0-0-p24: rgba(0, 0, 0, .24);
+  --c-rgba-0-0-0-p4: rgba(0, 0, 0, .4);
+  --c-rgba-0-0-0-p6: rgba(0, 0, 0, .6);
+  --c-rgba-0-0-0-0p35: rgba(0, 0, 0, 0.35);
+  --c-rgba-12-34-52-p62: rgba(12, 34, 52, .62);
+  --c-rgba-120-185-225-p18: rgba(120, 185, 225, .18);
+  --c-rgba-140-130-255-p12: rgba(140, 130, 255, .12);
+  --c-rgba-190-200-255-p7: rgba(190, 200, 255, .7);
+  --c-rgba-20-120-180-p13: rgba(20, 120, 180, .13);
+  --c-rgba-21-29-72-0p35: rgba(21, 29, 72, 0.35);
+  --c-rgba-255-255-255-p75: rgba(255, 255, 255, .75);
+  --c-rgba-255-255-255-p8: rgba(255, 255, 255, .8);
+  --c-rgba-255-255-255-p85: rgba(255, 255, 255, .85);
+  --c-rgba-255-255-255-p93: rgba(255, 255, 255, .93);
+  --c-rgba-255-255-255-0p12: rgba(255, 255, 255, 0.12);
+  --c-rgba-255-255-255-0p16: rgba(255, 255, 255, 0.16);
+  --c-rgba-27-39-72-p035: rgba(27,39,72,.035);
+  --c-rgba-31-99-240-p1: rgba(31, 99, 240, .1);
+  --c-rgba-31-99-240-p14: rgba(31, 99, 240, .14);
+  --c-rgba-31-99-240-p18: rgba(31, 99, 240, .18);
+  --c-rgba-31-99-240-p28: rgba(31, 99, 240, .28);
+  --c-rgba-31-99-240-p35: rgba(31, 99, 240, .35);
+  --c-rgba-31-99-240-p5: rgba(31, 99, 240, .5);
+  --c-rgba-31-99-240-p75: rgba(31, 99, 240, .75);
+  --c-rgba-5-40-75-p5: rgba(5, 40, 75, .5);
+  --c-rgba-55-69-87-0p2: rgba(55, 69, 87, 0.2);
+  --c-rgba-84-170-255-p14: rgba(84, 170, 255, .14);
+  --c-rgba-84-170-255-p55: rgba(84, 170, 255, .55);
+  /* 모서리 반경 */
+  --r-2px: 2px;
+  --r-3px: 3px;
+  --r-4px: 4px;
+  --r-5px: 5px;
+  --r-6px: 6px;
+  --r-7px: 7px;
+  --r-8px: 8px;
+  --r-9px: 9px;
+  --r-10px: 10px;
+  --r-11px: 11px;
+  --r-12px: 12px;
+  --r-13px: 13px;
+  --r-14px: 14px;
+  --r-16px: 16px;
+  --r-18px: 18px;
+  --r-19px: 19px;
+  --r-20px: 20px;
+  --r-999px: 999px;
+  /* 여백 */
+  --s-n10px: -10px;
+  --s-n6px: -6px;
+  --s-n4px: -4px;
+  --s-n2px: -2px;
+  --s-2px: 2px;
+  --s-3px: 3px;
+  --s-4px: 4px;
+  --s-5px: 5px;
+  --s-6px: 6px;
+  --s-7px: 7px;
+  --s-8px: 8px;
+  --s-9px: 9px;
+  --s-10px: 10px;
+  --s-11px: 11px;
+  --s-12px: 12px;
+  --s-14px: 14px;
+  --s-16px: 16px;
+  --s-18px: 18px;
+  --s-20px: 20px;
+  --s-22px: 22px;
+  --s-24px: 24px;
+  --s-26px: 26px;
+  --s-28px: 28px;
+  --s-30px: 30px;
+  --s-32px: 32px;
+  --s-34px: 34px;
+  --s-36px: 36px;
+  --s-38px: 38px;
+  --s-40px: 40px;
+  --s-42px: 42px;
+  --s-44px: 44px;
+  --s-48px: 48px;
+  --s-104px: 104px;
+  --s-436px: 436px;
+  /* 글자 크기 */
+  --t-11px: 11px;
+  --t-12px: 12px;
+  --t-12p5px: 12.5px;
+  --t-13px: 13px;
+  --t-14px: 14px;
+  --t-15px: 15px;
+  --t-16px: 16px;
+  --t-17px: 17px;
+  --t-18px: 18px;
+  --t-19px: 19px;
+  --t-20px: 20px;
+  --t-22px: 22px;
+  --t-28px: 28px;
+  --t-30px: 30px;
+  --t-48px: 48px;
+}
+
+/* 테마와 이름 붙인 값 */
+@media (max-width: 960px) {
+  :root { --pad: 20px; --top-h: 72px; }
+}
+/* ==========================================================================
+   팔레트 버전(Dribbble "SaaS Analytics Platform Dashboard" by Zajno 의 8색만 사용)
+   #F9F9FB 바탕 · #010305 글자 · #434C55 진회색 · #A6AEC1 회청색
+   #4150B8 인디고(주색) · #6FB4EF 파랑 · #63B8DB 청록 · #9DCFEE 하늘
+   흰 카드, 얇은 선, 그림자 없음. 빨강·주황·초록 같은 다른 색은 쓰지 않는다.
+   위 Figma 기반 스타일을 지우지 않고 여기서 덮어쓴다.
+   ========================================================================== */
+:root { --shadow: none; --shadow-lg: none; --focus: light-dark(var(--z-indigo), var(--z-sky)); --primary-btn: var(--z-indigo); --delta: var(--primary-text); --tile-pink: var(--surface); --tile-orange: var(--surface); --tile-green: var(--surface); --tile-purple: var(--surface); --red: light-dark(var(--z-indigo), var(--z-blue)); --amber: var(--z-blue); --blue: var(--z-cyan); --green: var(--z-mute); --red-text: var(--primary-text); --amber-text: light-dark(var(--z-ink2), var(--z-blue)); --blue-text: light-dark(var(--z-ink2), var(--z-cyan)); --green-text: light-dark(var(--z-ink2), var(--z-mute)); --u-now-text: var(--primary-text); --u-soon-text: var(--amber-text); --u-later-text: var(--blue-text); --st-todo: var(--z-mute); --st-drafting: var(--z-sky); --st-submitted: var(--z-blue); --st-passed: var(--z-indigo); --st-lapsed: var(--z-cyan); --st-rejected: var(--z-ink2); --st-skipped: var(--z-mute); --c-blue: var(--z-blue); --c-green: var(--z-cyan); --c-purple: var(--z-indigo); --c-red: var(--z-indigo); --c-yellow: var(--z-sky); --c-teal: var(--z-cyan); --radius-md: 10px; --radius-sm: 8px; --top-h: 72px; }
+/* job-dashboard 디자인 레이어 — style.css 뒤에 읽어서 덮어쓴다.
+   기준: Figma UI 디자인 원칙(위계 · 점진적 공개 · 일관성 · 대비 · 접근성 · 근접성 · 정렬)
+   색은 Dribbble 8색 팔레트(--z-*)만 쓴다. 여기서는 간격·글자·모양만 정리한다. */
+:root { --sp-1: 4px; --sp-2: 8px; --sp-3: 12px; --sp-4: 16px; --sp-5: 24px; --sp-6: 32px; --fs-xs: 12px; --fs-sm: 14px; --fs-md: 16px; --fs-lg: 20px; --fs-xl: 28px; --fs-hero: 44px; --pad: var(--sp-5); }
+/* 물 톤: 물결 배경 위에 반투명 판이 떠 있는 화면. style.css, design.css 뒤에 읽는다.
+   실행 프로그램 창(최소 980x640, 기본 1360x880)이 기준이다.
+   굵은 글씨는 회사 이름과 고른 항목에만 쓰고, 나머지 위계는 크기와 색으로 만든다. */
+:root { --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif; --z-bg: #f1fafe; --z-ink: #071e30; --z-ink2: #2f5470; --z-mute: #8fb0c6; --z-indigo: #0868b3; --z-blue: #55b9f3; --z-cyan: #3fb3c8; --z-sky: #9ad4f5; --panel: light-dark(rgba(252, 254, 255, .82), rgba(10, 27, 41, .8)); --chip: light-dark(#fff, #1b3a52); --line: var(--border-soft); --hover: var(--fill); --tile: var(--fill); --primary-lt: var(--fill); --radius: 18px; --r-1: 10px; --r-2: 16px; --r-3: 22px; --side-w: 212px; --page-w: 1400px; --gap: 16px; }
+@media (prefers-reduced-transparency: reduce) {
+  :root { --glass: light-dark(#f4fbfe, #0f2536); --panel: light-dark(#fcfeff, #0a1b29); }
+}
+/* 새 무드: 맑은 파랑, 반투명 유리, 부드러운 빛. 이 파일의 link 한 줄을 지우면 이전 모습으로 돌아간다. 어두운 화면 값은 desk.css 그대로 */
+:root { --primary: light-dark(#1f63f0, #55b9f3); --primary-text: light-dark(#1a53d0, #9ad4f5); --primary-btn-hover: #1650cc; --title: light-dark(#0b163a, #fff); --text: light-dark(#14214a, #d3e4ef); --bg: light-dark(#e6f1ff, #0a1f30); --surface: light-dark(#f8fbff, #0f2536); --surface-2: light-dark(#eef5ff, #12293b); --border: light-dark(rgba(31, 99, 240, .18), rgba(120, 185, 225, .24)); --border-soft: light-dark(rgba(31, 99, 240, .11), rgba(120, 185, 225, .15)); --fill: light-dark(rgba(31, 99, 240, .09), rgba(120, 185, 225, .15)); --glass: light-dark(rgba(255, 255, 255, .86), rgba(12, 34, 52, .5)); --edge: light-dark(rgba(255, 255, 255, .95), rgba(150, 205, 240, .16)); --lift: 0 22px 46px -28px light-dark(rgba(31, 99, 240, .42), rgba(0, 0, 0, .7)); --water-top: light-dark(#d3e9ff, #17344c); --water-deep: light-dark(#e3e6ff, #10283c); }
+/* 다크 모드는 검정 */
+:root[data-theme="dark"] { --bg: #000; --bg-soft: #000; --surface: #0e0e0f; --surface-2: #161618; --card: #0e0e0f; --border: #2c2c30; --border-soft: #1f1f22; --edge: #222225; --fill: rgba(255, 255, 255, .08); --hover: rgba(255, 255, 255, .08); --water-top: #000; --water-deep: #000; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { --bg: #000; --bg-soft: #000; --surface: #0e0e0f; --surface-2: #161618; --card: #0e0e0f; --border: #2c2c30; --border-soft: #1f1f22; --edge: #222225; --fill: rgba(255, 255, 255, .08); --hover: rgba(255, 255, 255, .08); --water-top: #000; --water-deep: #000; }
+}
+:root[data-theme="dark"] { --glass: #0e0e0f; --panel: #0e0e0f; --chip: #222225; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { --glass: #0e0e0f; --panel: #0e0e0f; --chip: #222225; }
+}
+:root[data-theme="dark"] { --text: #e6e6e8; --title: #fff; --muted: #9d9da3; --subtle: #9d9da3; --primary: #e6e6e8; --primary-text: #fff; --primary-btn: #e6e6e8; --primary-btn-hover: #fff; --primary-lt: #222225; --z-indigo: #e6e6e8; --z-bg: #000; --z-ink: #000; --z-ink2: #3a3a40; --z-mute: #9d9da3; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) { --text: #e6e6e8; --title: #fff; --muted: #9d9da3; --subtle: #9d9da3; --primary: #e6e6e8; --primary-text: #fff; --primary-btn: #e6e6e8; --primary-btn-hover: #fff; --primary-lt: #222225; --z-indigo: #e6e6e8; --z-bg: #000; --z-ink: #000; --z-ink2: #3a3a40; --z-mute: #9d9da3; }
+}
+/* ---------- 디자인 QA 2026-12-24 ---------- */
+/* 글자 대비와 위계 */
+:root { --muted: light-dark(#27355c, #c2d9e8); --subtle: light-dark(#2f3e66, #b0cbdc); }
+/* 마감 표시는 색 없이 회색 글자. 급한 것은 굵게만 */
+:root { --u-now: var(--muted); --u-soon: var(--muted); --u-later: var(--muted); }

@@ -46,7 +46,7 @@ const Sample = (() => {
   /* 흐릿한 예시 위에 안내를 얹는다 */
   function ghost(...message) {
     const back = h("div", { class: "rp-ghost-back" },
-      h("div", { class: "rp-kpis" }, ...[["찾은 공고", "12"], ["제출", "7"], ["서류 통과율", "40%"], ["결과 대기", "2"]]
+      h("div", { class: "rp-kpis" }, ...[["찾은 공고", "–"], ["제출", "–"], ["서류 통과율", "–"], ["결과 대기", "–"]]
         .map(([label, value]) => h("div", { class: "rp-kpi" }, h("small", null, label), h("b", null, value)))),
       ...[100, 62, 44, 20].map((w) => h("i", { style: `width:${w}%` })));
     back.inert = true;

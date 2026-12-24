@@ -78,7 +78,7 @@ def parse(text: str) -> dict:
     body = plain._text(plain.fetch(out["url"])) if out["url"] else text.strip()
     if len(body) < 30:
         return out
-    got = _post("/extract", {"text": body}, 75)
+    got = _post("/extract", {"text": body[:14000]}, 75)  # 분석 서버가 읽는 길이까지만 보낸다
     if not got.get("ok"):
         out["notice"] = got.get("error") or "무료 분석에 연결하지 못했어요. 읽은 값을 확인해 주세요"
         return out

@@ -279,8 +279,18 @@ def _run_api(job: dict, text: str):
     job["finished"] = time.time()
 
 
+MAX_POSTING = 100_000
+
+
+def fits(text: str) -> str:
+    """너무 긴 본문은 몇 자까지인지 알려 준다."""
+    if len(text) > MAX_POSTING:
+        raise IntakeError(400, f"공고 본문은 {MAX_POSTING:,}자까지 넣을 수 있어요. 지금 {len(text):,}자예요")
+    return text
+
+
 def start(body: dict) -> dict:
-    text = str(body.get("text", "")).strip()
+    text = fits(str(body.get("text", "")).strip())
     if not text:
         raise IntakeError(400, "공고 URL이나 JD 원문을 넣어 주세요")
     revise = str(body.get("revise") or "")

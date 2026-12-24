@@ -146,6 +146,7 @@ const Starter = (() => {
     e.preventDefault();
     const file = e.dataTransfer.files[0];
     if (!file) return;
+    if (e.dataTransfer.files.length > 1) return toast("파일은 한 번에 하나만 올릴 수 있어요", { error: true });
     const kind = e.target.closest?.("[data-kind]")?.dataset.kind || guess(file.name);
     if (["resume", "portfolio", "career"].includes(kind)) upload(kind, file);
     else ask(file);

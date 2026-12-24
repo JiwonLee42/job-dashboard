@@ -225,12 +225,12 @@ const Intake = (() => {
     setTimeout(tick, 3000);
   }
 
-  /* 공고 한 건을 Claude Code로 깊게 분석(직무분석·지원전략). 끝나면 화면을 다시 읽는다. */
+  /* 공고 한 건의 직무분석·지원전략 문서를 만든다. 끝나면 화면을 다시 읽는다. */
   async function deep(p) {
     const text = p.url || `${p.company} ${p.role} 공고${p.note ? `. 요약: ${p.note}` : ""}`;
     try {
       await follow({ text, deep: true }, () => toast(`${p.company} 분석을 마쳤어요`));
-      toast(`${p.company} 깊게 분석을 시작했어요 (몇 분 걸려요)`);
+      toast(`${p.company} 분석을 시작했어요. 몇 분 걸려요`);
     } catch (e) { toast(e.message, { error: true }); }
   }
 

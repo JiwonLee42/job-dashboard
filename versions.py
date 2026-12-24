@@ -298,8 +298,8 @@ def rename_version(doc_rel: str, file: str, name: str) -> dict:
 
 def candidates(doc_rel: str) -> dict:
     """제출 창에 보여 줄 후보: 이 공고 폴더의 맞춤본 + 기본본."""
-    folder = _posting_folder(doc_rel)
-    return {"folder": _rel(folder), "tailored": _tailored(folder), "bases": _bases(), "today": date.today().isoformat()}
+    folder = _posting_folder(doc_rel) if doc_rel else None  # 폴더가 없는 공고는 기본본만 고른다
+    return {"folder": _rel(folder) if folder else "", "tailored": _tailored(folder) if folder else [], "bases": _bases(), "today": date.today().isoformat()}
 
 
 def viewables(doc_rel: str) -> dict:
@@ -336,7 +336,7 @@ def open_file(rel: str) -> dict:
     return {"message": "파일을 열었어요"}
 
 
-def snapshot(doc_rel: str, files: dict, tailor: str, day: str = "") -> dict:
+def snapshot(doc_rel: str, files: dict, tailor: str, day: str = "", name: str = "") -> dict:
     """files = {"resume": [rel...], "portfolio": [...], "essay": [...]} 를 제출본/날짜/ 로 복사하고 제출정보.md 를 쓴다."""
     if tailor not in TAILOR:
         raise VersionError(400, "맞춤 정도는 범용·부분·완전 중 하나여야 합니다")
@@ -346,27 +346,32 @@ def snapshot(doc_rel: str, files: dict, tailor: str, day: str = "") -> dict:
     picked = {k: [_inside(r) for r in (files.get(k) or [])] for k in KINDS}
     if not any(picked.values()):
         raise VersionError(400, "제출한 파일을 하나 이상 골라 주세요")
-    folder = _posting_folder(doc_rel)
+    if doc_rel or not name:
+        folder = _posting_folder(doc_rel)
+    else:  # 폴더가 없는 공고는 회사와 직무 이름으로 만든다
+        folder = _apps() / (" ".join(re.sub(r'[\\/:*?"<>|.\x00-\x1f]+', " ", name).split())[:60] or "공고")
     dest = folder / "제출본" / day
     dest.mkdir(parents=True, exist_ok=True)
     rows, cells = [], {}
     for k, paths in picked.items():
         parts = []
         for src in paths:
-            target = dest / src.name
-            if target.resolve() != src.resolve():
-                shutil.copy2(src, target)
             h = short_hash(src)
-            rows.append(f"| {KIND_LABEL[k]} | {src.name} | {_rel(src)} | "
+            target, n = dest / src.name, 2
+            while target.exists() and target.resolve() != src.resolve() and short_hash(target) != h:
+                target, n = dest / f"{src.stem} ({n}){src.suffix}", n + 1  # 이름만 같은 다른 파일은 따로 남긴다
+            if not target.exists():
+                shutil.copy2(src, target)
+            rows.append(f"| {KIND_LABEL[k]} | {target.name} | {_rel(src)} | "
                         f"{datetime.fromtimestamp(src.stat().st_mtime).strftime('%Y-%m-%d %H:%M')} | {h} |")
-            parts.append(f"{src.name}#{h}")
+            parts.append(f"{target.name}#{h}")
         cells[k] = ", ".join(parts) or "-"
     info = dest / "제출정보.md"
     head = [f"# 제출 정보 ({day})", "", f"- 맞춤 정도: {tailor}", "", "| 종류 | 파일 | 원본 | 원본 수정일 | 해시 |", "|---|---|---|---|---|"]
     if info.exists():  # 같은 날 두 번 내면 표에 줄을 더하고 맞춤 정도는 마지막 것으로 바꾼다
         text = re.sub(r"(?m)^- 맞춤 정도:.*$", f"- 맞춤 정도: {tailor}", info.read_text(encoding="utf-8"), count=1)
         old = text.rstrip("\n").splitlines()
-        info.write_text("\n".join(old + rows) + "\n", encoding="utf-8")
+        info.write_text("\n".join(old + [r for r in rows if r not in old]) + "\n", encoding="utf-8")
     else:
         info.write_text("\n".join(head + rows) + "\n", encoding="utf-8")
     return {"dir": _rel(dest), "resume": cells["resume"], "portfolio": cells["portfolio"], "essay": cells["essay"], "tailor": tailor}

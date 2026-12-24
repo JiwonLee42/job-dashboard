@@ -5,7 +5,7 @@
 """
 import json
 import threading
-from datetime import date
+from datetime import date, datetime
 
 import edit
 import parse
@@ -53,7 +53,7 @@ def save(body: dict) -> dict:
     return options()
 
 
-def due(postings: list, today: date, days: int) -> list:
+def due(postings: list, today: date, days: int, now: str = "") -> list:
     """[(남은 날, 회사, 시각, id)] 마감이 가까운 순."""
     out = []
     for p in postings:
@@ -65,6 +65,8 @@ def due(postings: list, today: date, days: int) -> list:
         try:
             left = (date.fromisoformat(d["date"]) - today).days
         except ValueError:
+            continue
+        if left == 0 and now and d.get("time") and d["time"] < now:  # 오늘 마감 시각이 이미 지났다
             continue
         if 0 <= left <= days:
             out.append((left, p.get("company") or "", d.get("time") or "", p.get("id") or p.get("company")))
@@ -84,7 +86,7 @@ def check():
     if not opt["on"] or _send is None:
         return
     today = date.today()
-    items = due(parse.build()["postings"], today, opt["days"])
+    items = due(parse.build()["postings"], today, opt["days"], datetime.now().strftime("%H:%M"))
     sent = _read("alerts-sent.json")
     seen = set(sent.get("keys", [])) if sent.get("day") == today.isoformat() else set()
     fresh = [x for x in items if f"{x[3]}|{x[0]}" not in seen]

@@ -187,9 +187,11 @@ const Docs = (() => {
         const files = { resume: [], portfolio: [], career: [], essay: [] };
         for (const [k, g] of Object.entries(groups)) for (const f of [...g.tailored, ...g.bases]) if (picked.has(f.path)) files[k].push(f.path);
         try {
-          // 공고 폴더의 파일을 냈으면 맞춤본, 아니면 기본본 그대로 (따로 묻지 않는다)
-          const tailor = Object.values(groups).some((g) => g.tailored.some((f) => picked.has(f.path))) ? "완전" : "범용";
-          const r = await api("/api/submit", { id: p.id, doc: p.doc, expect: p.submit, files, tailor });
+          // 맞춤본만 냈으면 완전, 기본본과 섞었으면 부분, 기본본만이면 범용 (따로 묻지 않는다)
+          const mine = Object.values(groups).some((g) => g.tailored.some((f) => picked.has(f.path)));
+          const base = Object.values(groups).some((g) => g.bases.some((f) => picked.has(f.path)));
+          const tailor = mine ? (base ? "부분" : "완전") : "범용";
+          const r = await api("/api/submit", { id: p.id, doc: p.doc, name: `${p.company} ${p.role || ""}`, expect: p.submit, files, tailor });
           d.close();
           await App.reload("job");
           S.versions = null;

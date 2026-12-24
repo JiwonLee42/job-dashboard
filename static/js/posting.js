@@ -66,7 +66,6 @@ const Detail = (() => {
     const links = [
       p.url && sideButton("page", "공고 원문"),
       p.url && h("a", { class: "btn-sm", href: p.url, target: "_blank", rel: "noopener noreferrer" }, "새 탭에서 열기"),
-      !p.doc && Starter.hasDocs() && h("button", { type: "button", class: "btn-sm", title: "직무분석·지원전략 문서를 만들어요(Claude Code, 몇 분)", onclick: () => Intake.deep(p) }, "Claude Code로 깊게 분석"),
       p.editable && h("button", { type: "button", class: "btn-sm", onclick: () => { close(); Job.editPosting(p); } }, "공고 수정"),
       p.editable && ["todo", "drafting"].includes(p._stage) && h("button", { type: "button", class: "btn-sm", onclick: () => { close(); Docs.submit(p); } }, "제출 완료"),
     ].filter(Boolean);
@@ -260,25 +259,30 @@ const Detail = (() => {
       h("small", null, noEmoji(r.why)), h("b", null, max && got ? `${got[0]} / ${max[1]}` : r.score));
   }
 
-  /* 분석한 내용이 없으면 빈 화면 대신 알려 준다. 기본 제공이고 링크가 있으면 여기서 다시 분석한다 */
+  /* 직무분석 문서가 없으면 여기서 분석을 시작한다. Claude Code 가 있으면 문서를 만들고, 없으면 기본 제공으로 링크를 다시 읽는다 */
   function noAnalysis(p, d) {
-    if (p.doc || [p.duties, p.qualifications, p.preferred, p.expected_questions, d.fit.rows].some((x) => x && x.length)) return null;
+    if (p.doc) return null;
+    const filled = [p.duties, p.qualifications, p.preferred, p.expected_questions, d.fit.rows].some((x) => x && x.length);
     const actions = h("div");
-    if (p.url) fetch("/api/intake").then((r) => r.json()).then((s) => {
-      if (!s.free) return;
-      const run = h("button", { type: "button", class: "btn-sm", onclick: async () => {
-        run.disabled = true; run.textContent = "분석하는 중이에요";
-        try {
-          const r = await api("/api/posting/reanalyze", { id: p.id });
-          toast(r.message);
-          await App.reload("job");
-          const fresh = Job.postings().find((x) => x.id === p.id);
-          if (fresh && current) open(fresh);
-        } catch (e) { toast(e.message, { error: true }); run.disabled = false; run.textContent = "다시 분석"; }
-      } }, "다시 분석");
-      actions.append(run, h("p", { class: "pd-note" }, "무료 분석 1회를 써요"));
+    fetch("/api/intake").then((r) => r.json()).then((s) => {
+      if (s.deepAvailable) {
+        const run = h("button", { type: "button", class: "btn-sm", onclick: () => { run.disabled = true; Intake.deep(p); } }, "분석하기");
+        actions.append(run);
+      } else if (s.free && p.url && !filled) {
+        const run = h("button", { type: "button", class: "btn-sm", onclick: async () => {
+          run.disabled = true; run.textContent = "분석하는 중이에요";
+          try {
+            const r = await api("/api/posting/reanalyze", { id: p.id });
+            toast(r.message);
+            await App.reload("job");
+            const fresh = Job.postings().find((x) => x.id === p.id);
+            if (fresh && current) open(fresh);
+          } catch (e) { toast(e.message, { error: true }); run.disabled = false; run.textContent = "다시 분석"; }
+        } }, "다시 분석");
+        actions.append(run, h("p", { class: "pd-note" }, "무료 분석 1회를 써요"));
+      }
     }).catch(() => {});
-    return section("분석 내용", null, h("p", { class: "pd-empty" }, "아직 분석한 내용이 없어요"), actions);
+    return section("분석 내용", null, h("p", { class: "pd-empty" }, filled ? "직무분석 문서는 아직 없어요" : "아직 분석한 내용이 없어요"), actions);
   }
 
   function body(p, d, err) {
